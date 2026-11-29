@@ -1,0 +1,33 @@
+# PURPOSE
+
+ENKI is a clean-room, local-first remote desktop. An organization runs its own control plane, holds its own keys, and can boot with no SaaS identity provider. Device agents dial out over mutual TLS. A metadata-only relay forwards opaque frames. Session keys stay end to end. The device, not a tray or a console, enforces what an active lease allows.
+
+## Doctrine anchor
+
+- **Authority:** PLYR1 Build Doctrine v1.3.0
+- **Schema:** v0.4
+- **Origin:** Chadwick
+- **Repository:** `chadwick-code/enki-private` (private)
+- **Foundational decision:** [ADR-001](docs/adr/0001-architecture.md), ratified 2026-11-29
+
+Chadwick is the sole Origin ratifier (E8). This file states the mission those decisions serve. The architecture lives in ADR-001.
+
+## Mission
+
+Give an organization a remote-desktop path it can run air-gapped, with owner-held keys, deterministic lease enforcement on the device, and no hidden control channel.
+
+## Non-goals
+
+- Forking MeshCentral, RustDesk, or any other AGPL-3.0 tree, or copying their code (E10). Design prior art is credited in [CREDITS.md](CREDITS.md).
+- Making Google, Microsoft Entra, or Keycloak the identity system of record. They are OIDC bridges in [`bridges.yaml`](bridges.yaml), disabled until offline device enrollment works end to end.
+- Enrolling a device through the identity provider. Enrollment is a separate org-bound token tied to the device key.
+- Offline grace, auto-chaining, or an agent that mints or raises a lease. Expiry or a backward clock jump is deny. Clock skew is `MAX_CLOCK_SKEW_SECS = 30` in code, not a config flag.
+- A relay that stores payloads, inspects frames, or terminates session keys. QUIC is deferred.
+- Guardian merging, signing, holding secrets, or pushing a protected branch.
+- CI minting a signature the agent trusts. Humans threshold-sign TUF root and targets offline.
+- Telemetry in the default build, an insecure-mode flag, installer-planted root certificates, or patented video codecs inside the Apache-2.0 core.
+- Choosing the public product name here. ENKI stays the internal codename until trademark clearance. The shortlist (Orcavane, Shoalward, Orcatide) is not a decision.
+
+## License
+
+Apache-2.0, as ratified in ADR-001. The license text lands with the first code change. Attribution for design prior art is in [CREDITS.md](CREDITS.md).
