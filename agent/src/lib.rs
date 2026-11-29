@@ -14,6 +14,7 @@ pub mod capture;
 pub mod codec;
 pub mod input;
 pub mod lease;
+pub mod offline;
 pub mod session;
 pub mod tray;
 pub mod update;
@@ -25,10 +26,11 @@ pub use input::{HeadlessInjector, InputError, InputEvent, InputInjector, InputKi
 pub use lease::{
     AccessMode, DenyReason, KeyPin, LeaseDecision, LeaseVerifier, MAX_CLOCK_SKEW_SECS,
 };
+pub use offline::{verify_lease_document, verify_tuf_documents, OfflineError};
 pub use session::{
     AgentRuntime, AgentSessionGuard, SessionError, ENCODE_TIER, INPUT_TIER, SCREEN_TIER, TRAY_TIER,
 };
-pub use tray::{RecordingTray, TrayObserver, TraySnapshot};
+pub use tray::{enrollment_only_report, RecordingTray, TrayObserver, TraySnapshot};
 pub use update::{UpdateError, UpdateVerifier};
 
 /// `true` only when this crate is built with `--features telemetry`.

@@ -83,6 +83,8 @@ pub fn check_repository(root: &Path) -> Result<PolicyReport, CheckError> {
     check_bridges(root, &mut findings)?;
     check_adr(root, &mut findings)?;
     check_key_hierarchy(root, &mut findings)?;
+    check_schema_snapshot(root, &mut findings)?;
+    check_relay_opacity(root, &mut findings)?;
     Ok(PolicyReport { findings })
 }
 
@@ -234,7 +236,7 @@ fn check_ci(root: &Path, findings: &mut Vec<Finding>) -> Result<(), CheckError> 
     for needle in [
         "cargo test --workspace",
         "cargo clippy --workspace --all-targets -- -D warnings",
-        "enki-guardian",
+        "cargo run -p guardian -- audit",
         "id-token: write",
     ] {
         if !text.contains(needle) {
@@ -288,7 +290,15 @@ fn check_agent_policy(root: &Path, findings: &mut Vec<Finding>) -> Result<(), Ch
     collect_rust_files(&root.join("agent"), &mut agent_files)?;
     for path in agent_files {
         let text = read_to_string(&path)?;
-        if text.contains("std::env") || text.contains("env::var") || text.contains("env::args") {
+        if reads_process_environment(&text) {
+            findings.push(Finding::error(
+                "clock-constant",
+                format!(
+                    "{} reads process environment variables; clock skew must stay a code constant",
+                    display_path(&path)
+                ),
+            ));
+        } else if !is_agent_cli_entrypoint(&path) && reads_argv_or_env_module(&text) {
             findings.push(Finding::error(
                 "clock-constant",
                 format!(
@@ -355,6 +365,61 @@ fn check_adr(root: &Path, findings: &mut Vec<Finding>) -> Result<(), CheckError>
         }
     }
     Ok(())
+}
+
+fn check_schema_snapshot(root: &Path, findings: &mut Vec<Finding>) -> Result<(), CheckError> {
+    let path = root.join("proto/schema.snapshot");
+    match read_optional(&path)? {
+        Some(text) if text == enki_proto::wire_schema_manifest() => {}
+        Some(_) => findings.push(Finding::error(
+            "schema-snapshot",
+            "proto/schema.snapshot does not match the wire schema manifest",
+        )),
+        None => findings.push(Finding::error(
+            "schema-snapshot",
+            "proto/schema.snapshot is missing",
+        )),
+    }
+    Ok(())
+}
+
+fn check_relay_opacity(root: &Path, findings: &mut Vec<Finding>) -> Result<(), CheckError> {
+    let mut files = Vec::new();
+    collect_rust_files(&root.join("relay"), &mut files)?;
+    for path in files {
+        let text = read_to_string(&path)?;
+        if text.contains("control_plane_bytes") {
+            findings.push(Finding::error(
+                "relay-opacity",
+                format!(
+                    "{} reads frame payload bytes; the relay must not inspect frames",
+                    display_path(&path)
+                ),
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// `env::var` is also a prefix of `env::vars`, so one substring covers both.
+fn reads_process_environment(text: &str) -> bool {
+    text.contains("env::var")
+}
+
+fn reads_argv_or_env_module(text: &str) -> bool {
+    text.contains("std::env") || text.contains("env::args")
+}
+
+/// `agent/src/main.rs` may read argv. It still may not read environment variables.
+fn is_agent_cli_entrypoint(path: &Path) -> bool {
+    let names: Vec<&str> = path
+        .components()
+        .filter_map(|component| component.as_os_str().to_str())
+        .collect();
+    names.len() >= 3
+        && names[names.len() - 1] == "main.rs"
+        && names[names.len() - 2] == "src"
+        && names[names.len() - 3] == "agent"
 }
 
 fn check_key_hierarchy(root: &Path, findings: &mut Vec<Finding>) -> Result<(), CheckError> {

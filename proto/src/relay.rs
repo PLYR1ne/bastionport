@@ -35,6 +35,13 @@ impl OpaquePayload {
         self.bytes.is_empty()
     }
 
+    /// Bytes for a local control-plane handler.
+    ///
+    /// The relay crate must not call this. Relay code forwards [`Self::len`] only.
+    pub fn control_plane_bytes(&self) -> &[u8] {
+        &self.bytes
+    }
+
     pub(crate) fn as_slice(&self) -> &[u8] {
         &self.bytes
     }

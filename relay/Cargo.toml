@@ -1,6 +1,6 @@
 [package]
 name = "enki-relay"
-description = "Metadata-only ENKI rendezvous broker with per-org rate limits."
+description = "Metadata-only rendezvous broker with per-org rate limits. Display names live in enki-proto brand metadata."
 version.workspace = true
 edition.workspace = true
 license.workspace = true

@@ -1,0 +1,30 @@
+# Local sovereign control plane.
+# The runtime account name tracks CLI_PREFIX in proto/src/brand.rs.
+# Build where the base images and crates.io are reachable, then docker save
+# the result for the air-gapped site. The runtime stage does not fetch packages.
+
+FROM rust:1.83.0-bookworm AS build
+WORKDIR /src
+COPY Cargo.toml Cargo.lock ./
+COPY proto proto
+COPY agent agent
+COPY relay relay
+COPY server server
+COPY guardian guardian
+RUN cargo build --locked --release -p enki-server --bin enki-server
+
+FROM debian:bookworm-slim
+RUN useradd --system --uid 10001 --user-group --create-home --home-dir /var/lib/enki --shell /usr/sbin/nologin enki \
+    && mkdir -p /etc/enki \
+    && chown enki:enki /etc/enki
+WORKDIR /var/lib/enki
+COPY --from=build --chown=enki:enki /src/target/release/enki-server /usr/local/bin/enki-server
+COPY --chown=enki:enki bridges.yaml /etc/enki/bridges.yaml
+USER enki
+LABEL org.opencontainers.image.title="enki-server" \
+    org.opencontainers.image.description="Local sovereign control plane. Public brand is proto/src/brand.rs." \
+    org.opencontainers.image.licenses="Apache-2.0" \
+    org.opencontainers.image.source="TBD" \
+    org.opencontainers.image.vendor="TBD"
+ENTRYPOINT ["enki-server"]
+CMD ["check", "--bridges", "/etc/enki/bridges.yaml"]

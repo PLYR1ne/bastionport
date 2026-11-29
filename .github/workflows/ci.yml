@@ -23,7 +23,7 @@ jobs:
       - name: Clippy
         run: cargo clippy --workspace --all-targets -- -D warnings
       - name: Guardian
-        run: cargo run -p enki-guardian -- --root .
+        run: cargo run -p guardian -- audit
 
   supply-chain:
     if: startsWith(github.ref, 'refs/tags/v')

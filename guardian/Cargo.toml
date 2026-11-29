@@ -1,11 +1,19 @@
 [package]
-name = "enki-guardian"
-description = "Read-only ENKI policy check for bridges, licenses, and schema drift."
+name = "guardian"
+description = "Read-only policy check for bridges, licenses, and schema drift. Display names live in enki-proto brand metadata."
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 publish.workspace = true
 rust-version.workspace = true
+
+[lib]
+name = "enki_guardian"
+path = "src/lib.rs"
+
+[[bin]]
+name = "guardian"
+path = "src/main.rs"
 
 [dependencies]
 enki-proto = { path = "../proto" }

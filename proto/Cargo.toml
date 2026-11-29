@@ -1,6 +1,6 @@
 [package]
 name = "enki-proto"
-description = "Shared ENKI protocol types for identity, enrollment, leases, and relay metadata."
+description = "Shared protocol types for identity, enrollment, leases, and relay metadata. Display names live in src/brand.rs."
 version.workspace = true
 edition.workspace = true
 license.workspace = true

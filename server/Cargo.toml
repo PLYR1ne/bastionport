@@ -1,6 +1,6 @@
 [package]
 name = "enki-server"
-description = "Sovereign local ENKI control plane: identity, device enrollment, and lease issuance."
+description = "Sovereign local control plane: identity, device enrollment, and lease issuance. Display names live in enki-proto brand metadata."
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -16,6 +16,6 @@ tokio-postgres.workspace = true
 
 [dev-dependencies]
 enki-agent = { path = "../agent" }
-enki-guardian = { path = "../guardian" }
+enki-guardian = { package = "guardian", path = "../guardian" }
 enki-relay = { path = "../relay" }
 rcgen.workspace = true

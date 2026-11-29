@@ -264,14 +264,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "enki-guardian"
-version = "0.1.0"
-dependencies = [
- "enki-proto",
- "thiserror",
-]
-
-[[package]]
 name = "enki-proto"
 version = "0.1.0"
 dependencies = [
@@ -303,9 +295,9 @@ name = "enki-server"
 version = "0.1.0"
 dependencies = [
  "enki-agent",
- "enki-guardian",
  "enki-proto",
  "enki-relay",
+ "guardian",
  "rcgen",
  "sha2",
  "thiserror",
@@ -416,6 +408,14 @@ name = "gimli"
 version = "0.31.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "07e28edb80900c19c28f1072f2e8aeca7fa06b23cd4169cefe1af5aa3260783f"
+
+[[package]]
+name = "guardian"
+version = "0.1.0"
+dependencies = [
+ "enki-proto",
+ "thiserror",
+]
 
 [[package]]
 name = "hashbrown"
