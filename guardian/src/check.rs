@@ -50,6 +50,7 @@ pub enum CheckError {
 const EXPECTED_MEMBERS: &[&str] = &["proto", "agent", "relay", "server", "guardian"];
 
 const ALLOWED_DIRECT_DEPS: &[&str] = &[
+    "chacha20poly1305",
     "ed25519-dalek",
     "enki-agent",
     "enki-guardian",
@@ -60,6 +61,8 @@ const ALLOWED_DIRECT_DEPS: &[&str] = &[
     "serde_yaml",
     "sha2",
     "thiserror",
+    "x25519-dalek",
+    "zeroize",
 ];
 
 /// Read the workspace and report policy violations. Does not write, merge, or sign.
@@ -73,6 +76,7 @@ pub fn check_repository(root: &Path) -> Result<PolicyReport, CheckError> {
     check_agent_policy(root, &mut findings)?;
     check_bridges(root, &mut findings)?;
     check_adr(root, &mut findings)?;
+    check_key_hierarchy(root, &mut findings)?;
     Ok(PolicyReport { findings })
 }
 
@@ -278,6 +282,37 @@ fn check_adr(root: &Path, findings: &mut Vec<Finding>) -> Result<(), CheckError>
             findings.push(Finding::error(
                 "adr",
                 format!("ADR-001 is missing `{needle}`"),
+            ));
+        }
+    }
+    Ok(())
+}
+
+fn check_key_hierarchy(root: &Path, findings: &mut Vec<Finding>) -> Result<(), CheckError> {
+    let path = root.join("docs/security/key-hierarchy-and-revocation.md");
+    let Some(text) = read_optional(&path)? else {
+        findings.push(Finding::error(
+            "key-hierarchy",
+            "docs/security/key-hierarchy-and-revocation.md is missing",
+        ));
+        return Ok(());
+    };
+    for needle in [
+        "offline threshold",
+        "recording key",
+        "lease signing",
+        "device enrollment",
+        "mTLS",
+        "cosign",
+        "SBOM",
+        "re-enroll",
+        "overlap",
+        "revocation",
+    ] {
+        if !text.contains(needle) {
+            findings.push(Finding::error(
+                "key-hierarchy",
+                format!("docs/security/key-hierarchy-and-revocation.md is missing `{needle}`"),
             ));
         }
     }

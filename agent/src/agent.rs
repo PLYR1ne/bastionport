@@ -1,10 +1,22 @@
 //! Enrollment-only boot. Screen and input consult the lease only after the device is org-bound.
 
 use enki_proto::{
-    verify_enrollment, Capability, SignedEnrollmentToken, SignedLease, SigningKey, VerifyingKey,
+    seal_recording, verify_enrollment, Capability, RecordingChunk, RecordingError,
+    RecordingPublicKey, RendezvousId, SealedRecording, SignedEnrollmentToken, SignedLease,
+    SignedRoot, SignedTargets, SigningKey, TargetsMetadata, VerifyingKey,
 };
 
 use crate::lease::{AccessMode, DenyReason, KeyPin, LeaseDecision, LeaseVerifier};
+use crate::update::{UpdateError, UpdateVerifier};
+
+/// Why a recording chunk was not sealed.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum SealError {
+    Unenrolled,
+    Authentication,
+    Malformed,
+    Degenerate,
+}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct VerifiedEnrollment {
@@ -25,6 +37,7 @@ pub struct Agent {
     enrollment_key: VerifyingKey,
     boot: BootState,
     verifier: LeaseVerifier,
+    updates: Option<UpdateVerifier>,
 }
 
 impl Agent {
@@ -41,6 +54,7 @@ impl Agent {
             enrollment_key,
             boot: BootState::EnrollmentOnly,
             verifier: LeaseVerifier::new(pin),
+            updates: None,
         }
     }
 
@@ -124,6 +138,69 @@ impl Agent {
         self.authorize(Capability::Input, now)
     }
 
+    /// Seal one recording chunk to the org public key. The private key is not an argument.
+    pub fn seal_recording_chunk(
+        &self,
+        org_public: &RecordingPublicKey,
+        session_id: &RendezvousId,
+        chunk_index: u64,
+        plaintext: &[u8],
+        ephemeral_seed: &[u8; 32],
+    ) -> Result<SealedRecording, SealError> {
+        let enrolled = self.enrolled().map_err(|_| SealError::Unenrolled)?;
+        seal_recording(
+            org_public,
+            RecordingChunk {
+                org_id: &enrolled.org_id,
+                device_id: &enrolled.device_id,
+                session_id,
+                chunk_index,
+                plaintext,
+                ephemeral_seed,
+            },
+        )
+        .map_err(map_recording)
+    }
+
+    /// Install the self-signed root this device will trust. A second pin is refused.
+    pub fn pin_update_root(&mut self, signed: &SignedRoot, now: i64) -> Result<(), UpdateError> {
+        if self.updates.is_some() {
+            return Err(UpdateError::AlreadyPinned);
+        }
+        self.updates = Some(UpdateVerifier::pin_initial(signed, now)?);
+        Ok(())
+    }
+
+    /// Opt in to one root rotation. A missed overlap returns [`UpdateError::MustReenroll`].
+    pub fn verify_root_update(&mut self, signed: &SignedRoot, now: i64) -> Result<(), UpdateError> {
+        self.updates
+            .as_mut()
+            .ok_or(UpdateError::NotPinned)?
+            .verify_root(signed, now)
+    }
+
+    /// Opt in to one targets document signed by the pinned root.
+    pub fn verify_targets_update(
+        &mut self,
+        signed: &SignedTargets,
+        now: i64,
+    ) -> Result<TargetsMetadata, UpdateError> {
+        self.updates
+            .as_mut()
+            .ok_or(UpdateError::NotPinned)?
+            .verify_targets(signed, now)
+    }
+
+    pub fn pinned_root_version(&self) -> Option<u64> {
+        self.updates.as_ref().map(UpdateVerifier::pinned_version)
+    }
+
+    pub fn pinned_targets_version(&self) -> Option<u64> {
+        self.updates
+            .as_ref()
+            .and_then(UpdateVerifier::targets_version)
+    }
+
     fn authorize(&mut self, capability: Capability, now: i64) -> Result<LeaseDecision, DenyReason> {
         let enrolled = self.enrolled()?.clone();
         let signed = self
@@ -146,5 +223,13 @@ impl Agent {
             BootState::OrgBound(enrollment) => Ok(enrollment),
             BootState::EnrollmentOnly => Err(DenyReason::Unenrolled),
         }
+    }
+}
+
+fn map_recording(error: RecordingError) -> SealError {
+    match error {
+        RecordingError::Authentication => SealError::Authentication,
+        RecordingError::Malformed => SealError::Malformed,
+        RecordingError::Degenerate => SealError::Degenerate,
     }
 }
