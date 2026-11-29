@@ -1,0 +1,12 @@
+[package]
+name = "enki-guardian"
+description = "Read-only ENKI policy check for bridges, licenses, and schema drift."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+enki-proto = { path = "../proto" }
+thiserror.workspace = true

@@ -1,0 +1,15 @@
+[package]
+name = "enki-agent"
+description = "Fail-closed ENKI device agent: enrollment gate and deterministic lease verification."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+[features]
+default = []
+telemetry = []
+
+[dependencies]
+enki-proto = { path = "../proto" }
