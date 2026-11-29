@@ -57,10 +57,15 @@ const ALLOWED_DIRECT_DEPS: &[&str] = &[
     "enki-proto",
     "enki-relay",
     "enki-server",
+    "rcgen",
+    "rustls",
     "serde",
     "serde_yaml",
     "sha2",
     "thiserror",
+    "tokio",
+    "tokio-postgres",
+    "tokio-rustls",
     "x25519-dalek",
     "zeroize",
 ];
@@ -73,6 +78,7 @@ pub fn check_repository(root: &Path) -> Result<PolicyReport, CheckError> {
     check_dependencies(root, &mut findings)?;
     check_lockfile(root, &mut findings)?;
     check_sources(root, &mut findings)?;
+    check_ci(root, &mut findings)?;
     check_agent_policy(root, &mut findings)?;
     check_bridges(root, &mut findings)?;
     check_adr(root, &mut findings)?;
@@ -187,13 +193,76 @@ fn check_sources(root: &Path, findings: &mut Vec<Finding>) -> Result<(), CheckEr
     }
     for path in files {
         let text = read_to_string(&path)?;
-        for snippet in forbidden_snippets() {
+        for snippet in tls_bypass_snippets() {
+            if text.contains(snippet) {
+                findings.push(Finding::error(
+                    "tls-bypass",
+                    format!(
+                        "{} contains a TLS verification bypass ({snippet})",
+                        display_path(&path)
+                    ),
+                ));
+            }
+        }
+        for snippet in forbidden_network_snippets() {
             if text.contains(snippet) {
                 findings.push(Finding::error(
                     "network",
                     format!("{} contains {snippet}", display_path(&path)),
                 ));
             }
+        }
+        if uses_sockets(&text) && !loopback_only(&text) {
+            findings.push(Finding::error(
+                "network",
+                format!(
+                    "{} opens a socket without binding and dialing 127.0.0.1 only",
+                    display_path(&path)
+                ),
+            ));
+        }
+    }
+    Ok(())
+}
+
+fn check_ci(root: &Path, findings: &mut Vec<Finding>) -> Result<(), CheckError> {
+    let path = root.join(".github/workflows/ci.yml");
+    let Some(text) = read_optional(&path)? else {
+        findings.push(Finding::error("ci", ".github/workflows/ci.yml is missing"));
+        return Ok(());
+    };
+    for needle in [
+        "cargo test --workspace",
+        "cargo clippy --workspace --all-targets -- -D warnings",
+        "enki-guardian",
+        "id-token: write",
+    ] {
+        if !text.contains(needle) {
+            findings.push(Finding::error(
+                "ci",
+                format!(".github/workflows/ci.yml is missing `{needle}`"),
+            ));
+        }
+    }
+    for line in text.lines() {
+        let trimmed = line.trim();
+        let Some(rest) = trimmed.strip_prefix("uses:") else {
+            continue;
+        };
+        let uses = rest.trim().trim_matches('"');
+        let Some((_, revision)) = uses.split_once('@') else {
+            findings.push(Finding::error(
+                "ci",
+                format!("GitHub action is not pinned by commit SHA: {uses}"),
+            ));
+            continue;
+        };
+        let sha = revision.split_whitespace().next().unwrap_or("");
+        if sha.len() != 40 || !sha.chars().all(|character| character.is_ascii_hexdigit()) {
+            findings.push(Finding::error(
+                "ci",
+                format!("GitHub action pin must be a full commit SHA: {uses}"),
+            ));
         }
     }
     Ok(())
@@ -387,14 +456,75 @@ fn is_forbidden(name: &str) -> bool {
         || name.starts_with("gpl-")
 }
 
-fn forbidden_snippets() -> [&'static str; 5] {
+fn tls_bypass_snippets() -> [&'static str; 6] {
     [
-        concat!("std::", "net"),
-        concat!("Tcp", "Stream"),
-        concat!("Udp", "Socket"),
-        concat!("req", "west"),
-        concat!("tokio::", "net"),
+        concat!("danger_accept_", "invalid_certs"),
+        concat!("danger_accept_", "invalid_hostnames"),
+        concat!("accept_invalid_", "certs"),
+        concat!("insecure_skip_", "verify"),
+        concat!("NoCertificate", "Verification"),
+        concat!("with_no_client_", "auth"),
     ]
+}
+
+fn forbidden_network_snippets() -> [&'static str; 2] {
+    [concat!("Udp", "Socket"), concat!("req", "west")]
+}
+
+fn uses_sockets(text: &str) -> bool {
+    text.contains(concat!("tokio::", "net"))
+        || text.contains(concat!("Tcp", "Listener"))
+        || text.contains(concat!("Tcp", "Stream"))
+        || text.contains(concat!("std::", "net"))
+}
+
+fn loopback_only(text: &str) -> bool {
+    let loopback = concat!("127.0.0.", "1");
+    if !text.contains(loopback) {
+        return false;
+    }
+    if text.contains(concat!("0.0.0.", "0")) || text.contains(concat!("Ipv4Addr::", "UNSPECIFIED"))
+    {
+        return false;
+    }
+    if text.contains(concat!("lookup_", "host")) || text.contains(concat!("to_socket_", "addrs")) {
+        return false;
+    }
+    ipv4_literals(text)
+        .into_iter()
+        .all(|address| address == loopback)
+}
+
+fn ipv4_literals(text: &str) -> Vec<String> {
+    let bytes = text.as_bytes();
+    let mut found = Vec::new();
+    let mut index = 0;
+    while index < bytes.len() {
+        if bytes[index].is_ascii_digit() {
+            let start = index;
+            while index < bytes.len() && (bytes[index].is_ascii_digit() || bytes[index] == b'.') {
+                index += 1;
+            }
+            let token = &text[start..index];
+            if is_ipv4(token) {
+                found.push(token.to_string());
+            }
+        } else {
+            index += 1;
+        }
+    }
+    found
+}
+
+fn is_ipv4(token: &str) -> bool {
+    let parts: Vec<&str> = token.split('.').collect();
+    parts.len() == 4
+        && parts.iter().all(|part| {
+            !part.is_empty()
+                && part.len() <= 3
+                && part.bytes().all(|byte| byte.is_ascii_digit())
+                && part.parse::<u16>().ok().is_some_and(|value| value <= 255)
+        })
 }
 
 fn collect_rust_files(dir: &Path, out: &mut Vec<PathBuf>) -> Result<(), CheckError> {

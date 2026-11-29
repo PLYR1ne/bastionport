@@ -29,6 +29,8 @@ pub enum EnrollmentError {
     Conflict,
     #[error("enrollment record was invalid")]
     Invalid,
+    #[error("enrollment store is unavailable")]
+    Unavailable,
 }
 
 pub struct EnrollmentRequest {
@@ -137,5 +139,6 @@ fn map_store(error: StoreError) -> EnrollmentError {
     match error {
         StoreError::NotFound => EnrollmentError::NotFound,
         StoreError::Duplicate | StoreError::Conflict => EnrollmentError::Conflict,
+        StoreError::Unavailable(_) => EnrollmentError::Unavailable,
     }
 }

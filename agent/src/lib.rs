@@ -10,13 +10,25 @@
 #![forbid(unsafe_code)]
 
 pub mod agent;
+pub mod capture;
+pub mod codec;
+pub mod input;
 pub mod lease;
+pub mod session;
+pub mod tray;
 pub mod update;
 
 pub use agent::{Agent, SealError};
+pub use capture::{CaptureError, CapturedFrame, HeadlessCapture, ScreenCaptureBackend};
+pub use codec::{CodecError, EncodedAccessUnit, UncompressedPlugin, VideoCodecPlugin};
+pub use input::{HeadlessInjector, InputError, InputEvent, InputInjector, InputKind};
 pub use lease::{
     AccessMode, DenyReason, KeyPin, LeaseDecision, LeaseVerifier, MAX_CLOCK_SKEW_SECS,
 };
+pub use session::{
+    AgentRuntime, AgentSessionGuard, SessionError, ENCODE_TIER, INPUT_TIER, SCREEN_TIER, TRAY_TIER,
+};
+pub use tray::{RecordingTray, TrayObserver, TraySnapshot};
 pub use update::{UpdateError, UpdateVerifier};
 
 /// `true` only when this crate is built with `--features telemetry`.

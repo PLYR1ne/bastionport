@@ -31,5 +31,9 @@ These are linked dependencies, not copied source. Each one is Apache-2.0, MIT, o
 - `ed25519-dalek` and `x25519-dalek` (BSD-3-Clause), with `curve25519-dalek` and `zeroize` (BSD-3-Clause, and Apache-2.0 OR MIT).
 - `chacha20poly1305` and `sha2` (Apache-2.0 OR MIT).
 - `serde` and `thiserror` (Apache-2.0 OR MIT).
+- `rustls` (Apache-2.0 OR ISC OR MIT) and `tokio-rustls` (Apache-2.0 OR MIT), with `ring` (ISC AND MIT AND OpenSSL) for the TLS handshake. The OpenSSL license is the permissive BSD-style license, not GPL.
+- `tokio` (MIT) for the loopback runtime.
+- `tokio-postgres` (Apache-2.0 OR MIT) for the local control-plane repository.
+- `rcgen` (Apache-2.0 OR MIT), development only, for ephemeral test certificates.
 
-`Cargo.lock` pins `zeroize_derive` to 1.4.3 so the workspace builds on the Rust 1.83 toolchain. Version 1.5.0 requires Rust 1.85.
+`Cargo.lock` pins `zeroize_derive` to 1.4.3 so the workspace builds on the Rust 1.83 toolchain. Version 1.5.0 requires Rust 1.85. It also pins `time` 0.3.41 and `backtrace` 0.3.74 so transitive crates stay below the Rust 1.85 edition2024 break.

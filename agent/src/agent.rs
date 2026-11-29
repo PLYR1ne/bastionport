@@ -218,6 +218,24 @@ impl Agent {
         Ok(decision)
     }
 
+    /// Re-check the cached lease without consulting a capability scope.
+    ///
+    /// Screen and input use [`Self::access_screen`] and [`Self::access_input`].
+    /// Tray display uses this check so a T0 lease with an empty scope still has
+    /// to be signed, unexpired, and unrevoked.
+    pub fn confirm_lease(&mut self, now: i64) -> Result<LeaseDecision, DenyReason> {
+        let enrolled = self.enrolled()?.clone();
+        let signed = self
+            .verifier
+            .cached_lease()
+            .cloned()
+            .ok_or(DenyReason::NoActiveLease)?;
+        if signed.lease.device_id != enrolled.device_id {
+            return Err(DenyReason::DeviceMismatch);
+        }
+        self.verifier.evaluate(&signed, now, AccessMode::Offline)
+    }
+
     fn enrolled(&self) -> Result<&VerifiedEnrollment, DenyReason> {
         match &self.boot {
             BootState::OrgBound(enrollment) => Ok(enrollment),

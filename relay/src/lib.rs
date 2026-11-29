@@ -7,9 +7,11 @@
 #![forbid(unsafe_code)]
 
 mod broker;
+mod endpoint;
 mod limit;
 
 pub use broker::{ForwardPermit, SessionBroker, SessionMetadata};
+pub use endpoint::{serve_one, RelayServeError};
 pub use enki_proto::{OpaquePayload, RelayEnvelope, RoutingMetadata};
 pub use limit::{LimitKind, LimitPolicy, OrgRateLimiter};
 
