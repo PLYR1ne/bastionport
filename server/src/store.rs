@@ -86,4 +86,12 @@ pub trait ControlStore {
     fn lease_by_id(&self, lease_id: &LeaseId) -> Result<Option<LeaseRecord>, StoreError>;
     /// True after the first org row exists. Bootstrap uses this to close setup.
     fn has_any_org(&self) -> Result<bool, StoreError>;
+    /// Insert an org and its initial account in one transaction.
+    ///
+    /// A failure leaves neither row, so a failed bootstrap can be retried.
+    fn insert_org_and_account(
+        &mut self,
+        org: &OrgRecord,
+        account: &AccountRecord,
+    ) -> Result<(), StoreError>;
 }

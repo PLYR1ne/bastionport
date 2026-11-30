@@ -5,6 +5,7 @@
 //! by the transport. Postgres work runs outside the accept runtime so the store
 //! can keep its own connection.
 
+use std::io::Write;
 use std::sync::{Arc, Mutex};
 
 use enki_proto::{
@@ -52,6 +53,7 @@ pub async fn run_control_plane(
 ) -> Result<std::convert::Infallible, ServeError> {
     let (listener, addr) = bind_loopback_port(port).await?;
     println!("listening {addr} mtls=required host={LOOPBACK_V4} store=memory");
+    let _ = std::io::stdout().flush();
     loop {
         match listener.accept_pinned(identity, clients).await {
             Ok(mut stream) => {
@@ -100,6 +102,7 @@ where
     let plane = Arc::new(Mutex::new(plane));
     let (listener, addr) = bind_loopback_port(port).await?;
     println!("listening {addr} mtls=required host={LOOPBACK_V4} store=postgres");
+    let _ = std::io::stdout().flush();
     loop {
         match listener.accept_pinned(identity, clients).await {
             Ok(mut stream) => {

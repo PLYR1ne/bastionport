@@ -22,6 +22,9 @@ pub struct MemoryStore {
     leases: HashMap<LeaseId, LeaseRecord>,
     lease_generations: HashMap<(OrgId, DeviceId, u64), LeaseId>,
     revocation_floors: HashMap<(OrgId, DeviceId), u64>,
+    /// When set, the next atomic bootstrap fails after the org is staged.
+    #[cfg(test)]
+    fail_next_account: bool,
 }
 
 impl ControlStore for MemoryStore {
@@ -178,6 +181,41 @@ impl ControlStore for MemoryStore {
     fn has_any_org(&self) -> Result<bool, StoreError> {
         Ok(!self.orgs.is_empty())
     }
+
+    fn insert_org_and_account(
+        &mut self,
+        org: &OrgRecord,
+        account: &AccountRecord,
+    ) -> Result<(), StoreError> {
+        if account.org_id != org.org_id {
+            return Err(StoreError::Conflict);
+        }
+        self.insert_org(org)?;
+        if let Err(error) = self.insert_bootstrap_account(account) {
+            self.orgs.remove(&org.org_id);
+            return Err(error);
+        }
+        Ok(())
+    }
+}
+
+impl MemoryStore {
+    fn insert_bootstrap_account(&mut self, account: &AccountRecord) -> Result<(), StoreError> {
+        #[cfg(test)]
+        if self.fail_next_account {
+            self.fail_next_account = false;
+            return Err(StoreError::Unavailable(
+                "injected account insert failure".into(),
+            ));
+        }
+        self.insert_account(account)
+    }
+
+    /// Fail the next atomic bootstrap after the org row is staged, then roll it back.
+    #[cfg(test)]
+    pub(crate) fn fail_next_account_insert(&mut self) {
+        self.fail_next_account = true;
+    }
 }
 
 impl<S> ControlStore for Rc<RefCell<S>>
@@ -248,5 +286,70 @@ where
 
     fn has_any_org(&self) -> Result<bool, StoreError> {
         self.borrow().has_any_org()
+    }
+
+    fn insert_org_and_account(
+        &mut self,
+        org: &OrgRecord,
+        account: &AccountRecord,
+    ) -> Result<(), StoreError> {
+        self.borrow_mut().insert_org_and_account(org, account)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use enki_proto::{AccountId, OrgId};
+
+    fn org(id: &str, name: &str) -> OrgRecord {
+        OrgRecord {
+            org_id: OrgId::new(id).unwrap(),
+            display_name: name.to_string(),
+            created_at: 1,
+        }
+    }
+
+    fn account(org_id: &str, account_id: &str, username: &str) -> AccountRecord {
+        AccountRecord {
+            account_id: AccountId::new(account_id).unwrap(),
+            org_id: OrgId::new(org_id).unwrap(),
+            username: username.to_string(),
+            password_salt: [1u8; 16],
+            password_hash: [2u8; 32],
+            roles: vec!["admin".to_string()],
+        }
+    }
+
+    #[test]
+    fn a_failed_account_insert_rolls_the_org_back() {
+        let mut store = MemoryStore::default();
+        store
+            .insert_org_and_account(
+                &org("acme", "Acme"),
+                &account("acme", "acct-0000000000000001", "ada"),
+            )
+            .unwrap();
+        let error = store
+            .insert_org_and_account(
+                &org("other", "Other"),
+                &account("other", "acct-0000000000000001", "grace"),
+            )
+            .unwrap_err();
+        assert_eq!(error, StoreError::Duplicate);
+        store.insert_org(&org("other", "Other")).unwrap();
+    }
+
+    #[test]
+    fn a_mismatched_account_does_not_insert_the_org() {
+        let mut store = MemoryStore::default();
+        let error = store
+            .insert_org_and_account(
+                &org("acme", "Acme"),
+                &account("other", "acct-0000000000000001", "ada"),
+            )
+            .unwrap_err();
+        assert_eq!(error, StoreError::Conflict);
+        assert!(!store.has_any_org().unwrap());
     }
 }

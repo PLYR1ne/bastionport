@@ -92,6 +92,18 @@ impl<S: ControlStore> LocalControlPlane<S> {
         self.identity.create_org(org_id, display_name, now)
     }
 
+    pub fn create_org_with_admin(
+        &mut self,
+        org_id: OrgId,
+        display_name: impl Into<String>,
+        username: impl Into<String>,
+        password: &str,
+        now: i64,
+    ) -> Result<AccountId, IdentityError> {
+        self.identity
+            .create_org_with_admin(org_id, display_name, username, password, now)
+    }
+
     pub fn create_account(
         &mut self,
         org_id: OrgId,

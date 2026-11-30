@@ -48,7 +48,7 @@ All three gates are required before a trusted update channel ships. Re-verify th
 
 1. **Session recordings.** The agent encrypts to an org-held public key before upload. The relay and the control plane store ciphertext only. The private key stays with the org. Confirm `agent/tests/launch_gates.rs` and `server/tests/airgap_lifecycle.rs`.
 2. **Relay abuse protection.** Per-org limits apply to rendezvous metadata and connection attempts before any frame is forwarded. Frame contents are not inspected. Confirm `relay/tests/rate_limit.rs` and `enki-relay check`.
-3. **Key hierarchy and revocation.** [docs/security/key-hierarchy-and-revocation.md](security/key-hierarchy-and-revocation.md) is present and guardian checks its required sections. The agent verifies TUF metadata locally. No fetch path ships in the default binaries.
+3. **Key hierarchy and revocation.** [docs/security/key-hierarchy-and-revocation.md](security/key-hierarchy-and-revocation.md) is present and guardian checks its required sections. The offline M-of-N ceremony is [docs/security/key-ceremony-runbook.md](security/key-ceremony-runbook.md). The agent verifies TUF metadata locally. No fetch path ships in the default binaries.
 
 ## 5. Final verification
 
@@ -64,4 +64,5 @@ Confirm in the same run:
 - [ ] `telemetry` is an empty, non-default feature.
 - [ ] `bridges.yaml` has `file_enabled: false`.
 - [ ] `guardian audit` exits 0.
+- [ ] A tagged release verifies with [docs/deploy/verify-release.md](deploy/verify-release.md): SHA-256, SBOM attestation, and SLSA provenance. CI still has no signing key.
 - [ ] Help and version banners show the new `DISPLAY_NAME` and do not contain a leftover production URL.

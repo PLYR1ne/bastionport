@@ -1,9 +1,11 @@
 //! In-process control-plane commands for the loopback listener.
 //!
 //! Mutual TLS authenticates the socket. It does not authenticate an operator.
-//! `create-account`, `enroll`, `lease`, and `revoke` require a live session from
-//! [`IdentityProvider::authenticate`]. `create-org` is the one-time bootstrap and
-//! creates the first admin; a later call returns [`SetupClosed`](self::SETUP_CLOSED).
+//! `create-account`, `enroll`, `lease`, `revoke`, and `revoke-leases` require a
+//! live `admin` session from [`IdentityProvider::authenticate`]. A member
+//! session is [`Forbidden`](self::FORBIDDEN). `create-org` is the one-time bootstrap and
+//! writes the org and the first admin in one transaction. A later call returns
+//! [`SetupClosed`](self::SETUP_CLOSED). A failed bootstrap leaves no org.
 //! Lease issuance and session lifetime use the server clock. A client `now`
 //! field is ignored.
 
@@ -28,6 +30,8 @@ pub type MemoryPlane = LocalControlPlane<Rc<RefCell<MemoryStore>>>;
 pub const SETUP_CLOSED: &str = "SetupClosed";
 /// Error text when a privileged command has no live operator session.
 pub const UNAUTHENTICATED: &str = "Unauthenticated";
+/// Error text when the live session is not an `admin` of the org.
+pub const FORBIDDEN: &str = "Forbidden";
 
 /// Apply one local command. An empty body returns the endpoint status line.
 ///
@@ -50,6 +54,7 @@ pub fn apply_control_request<S: ControlStore>(
         "authenticate" => authenticate(plane, &fields, now),
         "resolve-org" => resolve_org(plane, &fields, now),
         "revoke" => revoke(plane, &fields, now),
+        "revoke-leases" => revoke_leases(plane, &fields, now),
         "enroll" => enroll(plane, &fields, now),
         "lease" => lease(plane, &fields, now),
         other => Err(format!("unknown op {other}")),
@@ -92,11 +97,8 @@ fn create_org<S: ControlStore>(
     if username.is_empty() || password.is_empty() {
         return Err("bootstrap requires the first admin account".to_string());
     }
-    plane
-        .create_org(org_id.clone(), display_name, now)
-        .map_err(|error| error.to_string())?;
     let account_id = plane
-        .create_account_with_roles(org_id.clone(), username, password, &["admin"])
+        .create_org_with_admin(org_id.clone(), display_name, username, password, now)
         .map_err(|error| error.to_string())?;
     Ok(format!("ok\norg_id: {org_id}\naccount_id: {account_id}\n"))
 }
@@ -182,6 +184,7 @@ fn revoke<S: ControlStore>(
     now: i64,
 ) -> Result<String, String> {
     let operator = operator_record(plane, fields, now)?;
+    require_admin(&operator)?;
     let target = SessionId::new(required(fields, "session")?).map_err(|error| error.to_string())?;
     let record = plane
         .session_record(&target)
@@ -192,6 +195,30 @@ fn revoke<S: ControlStore>(
     }
     IdentityProvider::revoke(plane, &target).map_err(|error| error.to_string())?;
     Ok(format!("ok\nrevoked: {target}\n"))
+}
+
+fn revoke_leases<S: ControlStore>(
+    plane: &mut LocalControlPlane<S>,
+    fields: &BTreeMap<String, String>,
+    now: i64,
+) -> Result<String, String> {
+    let org_id = org(fields)?;
+    require_operator(plane, fields, now, &org_id)?;
+    let device_id =
+        DeviceId::new(required(fields, "device")?).map_err(|error| error.to_string())?;
+    let through = parse_u64(required(fields, "through")?, "through")?;
+    let signed = plane
+        .revoke_leases_through(&org_id, &device_id, through)
+        .map_err(|error| error.to_string())?;
+    Ok(format!(
+        "\
+ok
+device_id: {device_id}
+through: {through}
+signature: {signature}
+",
+        signature = encode_hex(&signed.signature),
+    ))
 }
 
 fn enroll<S: ControlStore>(
@@ -280,7 +307,16 @@ fn require_operator<S: ControlStore>(
     if &operator.org_id != expected_org {
         return Err(UNAUTHENTICATED.to_string());
     }
+    require_admin(&operator)?;
     Ok(operator)
+}
+
+fn require_admin(operator: &SessionRecord) -> Result<(), String> {
+    if operator.roles.iter().any(|role| role == "admin") {
+        Ok(())
+    } else {
+        Err(FORBIDDEN.to_string())
+    }
 }
 
 fn operator_record<S: ControlStore>(
@@ -418,6 +454,7 @@ mod tests {
             "op: enroll\norg: acme\ndevice: device-1\ndevice_public_key: 0606060606060606060606060606060606060606060606060606060606060606\nttl_secs: 60\ngeneration: 1\n",
             "op: lease\norg: acme\ndevice: device-1\ntier: T1\nscope: screen\nttl_secs: 60\ngeneration: 1\n",
             "op: revoke\nsession: sess-0000000000000001\n",
+            "op: revoke-leases\norg: acme\ndevice: device-1\nthrough: 1\n",
         ] {
             let error = apply_control_request(&mut plane, body).unwrap_err();
             assert_eq!(error, UNAUTHENTICATED, "{body}");
@@ -494,5 +531,96 @@ mod tests {
         )
         .unwrap_err();
         assert_eq!(again, UNAUTHENTICATED);
+    }
+
+    #[test]
+    fn a_member_cannot_mint_a_t3_lease() {
+        let mut plane = plane();
+        bootstrap(&mut plane);
+        let admin = operator_session(&mut plane);
+        apply_control_request(
+            &mut plane,
+            &format!(
+                "op: create-account\noperator: {admin}\norg: acme\nusername: grace\npassword: other secret\n"
+            ),
+        )
+        .unwrap();
+        let member_body = apply_control_request(
+            &mut plane,
+            "op: authenticate\norg: acme\nusername: grace\npassword: other secret\n",
+        )
+        .unwrap();
+        let member = line(&member_body, "session_id");
+        let device_key = encode_hex(&[6u8; 32]);
+        let denied = apply_control_request(
+            &mut plane,
+            &format!(
+                "op: lease\noperator: {member}\norg: acme\ndevice: device-1\ntier: T3\nscope: screen,input\nttl_secs: 60\ngeneration: 1\n"
+            ),
+        )
+        .unwrap_err();
+        assert_eq!(denied, FORBIDDEN);
+        for body in [
+            format!("op: enroll\noperator: {member}\norg: acme\ndevice: device-1\ndevice_public_key: {device_key}\nttl_secs: 60\ngeneration: 1\n"),
+            format!("op: create-account\noperator: {member}\norg: acme\nusername: ivy\npassword: third secret\n"),
+            format!("op: revoke\noperator: {member}\nsession: {admin}\n"),
+            format!("op: revoke-leases\noperator: {member}\norg: acme\ndevice: device-1\nthrough: 1\n"),
+        ] {
+            let error = apply_control_request(&mut plane, &body).unwrap_err();
+            assert_eq!(error, FORBIDDEN, "{body}");
+        }
+        let raised = apply_control_request(
+            &mut plane,
+            &format!(
+                "op: revoke-leases\noperator: {admin}\norg: acme\ndevice: device-1\nthrough: 2\n"
+            ),
+        )
+        .unwrap();
+        assert_eq!(line(&raised, "through"), "2");
+        let under_floor = apply_control_request(
+            &mut plane,
+            &format!(
+                "op: lease\noperator: {admin}\norg: acme\ndevice: device-1\ntier: T3\nscope: screen,input\nttl_secs: 60\ngeneration: 2\n"
+            ),
+        )
+        .unwrap_err();
+        assert!(under_floor.contains("revocation floor"), "{under_floor}");
+        let minted = apply_control_request(
+            &mut plane,
+            &format!(
+                "op: lease\noperator: {admin}\norg: acme\ndevice: device-1\ntier: T3\nscope: screen,input\nttl_secs: 60\ngeneration: 3\n"
+            ),
+        )
+        .unwrap();
+        assert!(minted.contains("tier: T3"));
+    }
+
+    #[test]
+    fn a_failed_bootstrap_does_not_close_setup() {
+        let store = Rc::new(RefCell::new(MemoryStore::default()));
+        let mut plane = LocalControlPlane::open(Rc::clone(&store), &[4u8; 32], &[5u8; 32]).unwrap();
+        store.borrow_mut().fail_next_account_insert();
+        let error = apply_control_request(
+            &mut plane,
+            "op: create-org\norg: acme\ndisplay_name: Acme\nusername: ada\npassword: correct horse\n",
+        )
+        .unwrap_err();
+        assert_ne!(error, SETUP_CLOSED);
+        assert!(!plane.has_any_org().unwrap());
+        let body = apply_control_request(
+            &mut plane,
+            "op: create-org\norg: acme\ndisplay_name: Acme\nusername: ada\npassword: correct horse\n",
+        )
+        .unwrap();
+        assert!(body.contains("org_id: acme"));
+        assert!(body.contains("account_id:"));
+        let session = operator_session(&mut plane);
+        let resolved = apply_control_request(
+            &mut plane,
+            &format!("op: resolve-org\noperator: {session}\n"),
+        )
+        .unwrap();
+        assert!(resolved.contains("roles: admin"));
+        assert!(resolved.contains("username: ada"));
     }
 }

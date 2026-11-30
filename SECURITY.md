@@ -21,7 +21,7 @@ The system assumes a hostile network between sites and a hostile process on any 
 - Lease authority sits on the device. A tray, a web console, or a stolen identity session cannot mint or raise a lease.
 - Identity, device enrollment, and lease signing use different keys. Enrollment tokens are org-bound and tied to the device key.
 - Mutual TLS pins the peer's SubjectPublicKeyInfo. A custom certificate authority planted by an installer is not a trust path.
-- Update metadata is threshold-signed offline. A device that misses a rotation overlap re-enrolls. CI attestation is not an agent trust root.
+- Update metadata is threshold-signed offline. A device that misses a rotation overlap re-enrolls. CI attestation, including SLSA provenance, is not an agent trust root. The ceremony is [docs/security/key-ceremony-runbook.md](docs/security/key-ceremony-runbook.md).
 - Session recordings are ciphertext to an org-held key. The private key stays with the org.
 
 The full key classes, the overlap rule, and the compromise procedure are in [docs/security/key-hierarchy-and-revocation.md](docs/security/key-hierarchy-and-revocation.md). The architecture decision is [ADR-001](docs/adr/0001-architecture.md).
