@@ -24,6 +24,45 @@ jobs:
         run: cargo clippy --workspace --all-targets -- -D warnings
       - name: Guardian
         run: cargo run -p guardian -- audit
+      - name: Air-gap smoke
+        run: bash deploy/smoke-airgap.sh
+
+  postgres-restart:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16.6-bookworm
+        env:
+          POSTGRES_USER: enki
+          POSTGRES_PASSWORD: enki-ci
+          POSTGRES_DB: enki
+        ports:
+          - 127.0.0.1:5432:5432
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U enki -d enki"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Rust toolchain
+        uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc
+        with:
+          toolchain: 1.83.0
+      - name: Postgres client
+        run: sudo apt-get update && sudo apt-get install -y postgresql-client
+      - name: Apply migrations
+        env:
+          PGPASSWORD: enki-ci
+        run: |
+          for file in server/migrations/0001_init.sql server/migrations/0002_recordings.sql server/migrations/0003_audit.sql; do
+            psql "host=127.0.0.1 port=5432 user=enki dbname=enki" -v ON_ERROR_STOP=1 -f "$file"
+          done
+      - name: Restart persistence
+        env:
+          ENKI_POSTGRES_DSN: host=127.0.0.1 port=5432 user=enki password=enki-ci dbname=enki
+        run: cargo test -p enki-server --test postgres_restart -- --nocapture
 
   supply-chain:
     if: startsWith(github.ref, 'refs/tags/v')
@@ -31,6 +70,7 @@ jobs:
     permissions:
       id-token: write
       contents: read
+      attestations: write
     steps:
       - name: Checkout
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
@@ -58,6 +98,13 @@ jobs:
             diff -u /tmp/enki-server-digest-a.txt /tmp/enki-server-digest-b.txt >&2 || true
             exit 1
           fi
+          digest="$(awk 'NR==1 { print $1 }' /tmp/enki-server-digest-a.txt)"
+          printf '%s  enki-server\n' "$digest" > enki-server.sha256
+      - name: SLSA provenance
+        id: slsa
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: target/release/enki-server
       - name: SBOM
         uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
         with:
@@ -81,3 +128,15 @@ jobs:
             --output-signature enki-server.att \
             --output-certificate enki-server.pem \
             target/release/enki-server
+      - name: Retain verification files
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: enki-server-release
+          if-no-files-found: error
+          path: |
+            target/release/enki-server
+            enki-server.sha256
+            sbom.spdx.json
+            enki-server.att
+            enki-server.pem
+            ${{ steps.slsa.outputs.bundle-path }}

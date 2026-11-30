@@ -2,6 +2,8 @@
 
 This bundle runs Postgres, the local control plane, and the metadata relay on a Docker network with `internal: true`. Containers on that network have no route off the host. The Postgres port is published on `127.0.0.1` only. No password, seed, or certificate is committed.
 
+Before carrying the bundle, run [`deploy/smoke-airgap.sh`](smoke-airgap.sh). It reads this compose file, the Dockerfiles, and `CLI_PREFIX` in [`proto/src/brand.rs`](../proto/src/brand.rs). It checks the internal network, the non-root `USER`, the loopback publish, and the named Postgres volume that keeps data across a container restart. It does not start Docker and it does not open a socket.
+
 Image account names and the default database name follow `CLI_PREFIX` in [`proto/src/brand.rs`](../proto/src/brand.rs). ENKI is still the pre-release codename.
 
 ## 1. Produce images where the network is allowed
@@ -97,9 +99,9 @@ Enrollment is a separate command from identity login. An authenticated session c
 
 On the mutual-TLS channel, the control plane accepts short text commands in the frame body. Issuance time comes from the server clock. A client `now` field is ignored.
 
-1. `create-org` once, with `org`, `display_name`, `username`, and `password`. This creates the org and the first admin, then bootstrap closes. A later `create-org` returns `SetupClosed`.
+1. `create-org` once, with `org`, `display_name`, `username`, and `password`. The org and the first admin are written in one transaction. If that write fails, no org remains and bootstrap can be retried. A later `create-org` returns `SetupClosed`.
 2. `authenticate` with the admin username and password. This returns a random session id. It does not return an enrollment token.
-3. `create-account`, `enroll`, `lease`, and `revoke` include `operator` set to that live session id. Without it the command returns `Unauthenticated`.
+3. `create-account`, `enroll`, `lease`, and `revoke` include `operator` set to a live admin session id. A missing session returns `Unauthenticated`. A member session returns `Forbidden`.
 4. `enroll` also carries `org`, `device`, `device_public_key` (hex, 32 bytes), `ttl_secs`, and `generation`. The token is bound to that device key.
 5. `lease` also carries `org`, `device`, `tier`, `scope`, `ttl_secs`, and `generation`.
 

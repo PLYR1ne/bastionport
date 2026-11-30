@@ -489,6 +489,58 @@ impl ControlStore for PostgresStore {
             row.try_get(0).map_err(map_db)
         })
     }
+
+    fn insert_org_and_account(
+        &mut self,
+        org: &OrgRecord,
+        account: &AccountRecord,
+    ) -> Result<(), StoreError> {
+        if account.org_id != org.org_id {
+            return Err(StoreError::Conflict);
+        }
+        let org_id = org.org_id.as_str();
+        let name = org.display_name.as_str();
+        let created_at = org.created_at;
+        let account_id = account.account_id.as_str();
+        let username = account.username.as_str();
+        let salt = account.password_salt.as_slice();
+        let hash = account.password_hash.as_slice();
+        let roles = join_roles(&account.roles);
+        drive!(self, |client| async move {
+            let transaction = client.transaction().await.map_err(map_db)?;
+            transaction
+                .execute(INSERT_ORG, &[&org_id, &name, &created_at])
+                .await
+                .map_err(map_db)?;
+            insert_audit(
+                &transaction,
+                created_at,
+                Some(org_id),
+                "org.created",
+                org_id,
+                name,
+            )
+            .await?;
+            transaction
+                .execute(
+                    INSERT_ACCOUNT,
+                    &[&account_id, &org_id, &username, &salt, &hash, &roles],
+                )
+                .await
+                .map_err(map_db)?;
+            insert_audit(
+                &transaction,
+                0,
+                Some(org_id),
+                "account.created",
+                account_id,
+                username,
+            )
+            .await?;
+            transaction.commit().await.map_err(map_db)?;
+            Ok(())
+        })
+    }
 }
 
 impl ControlStore for Arc<Mutex<PostgresStore>> {
@@ -557,6 +609,14 @@ impl ControlStore for Arc<Mutex<PostgresStore>> {
 
     fn has_any_org(&self) -> Result<bool, StoreError> {
         forward(self, |store| store.has_any_org())
+    }
+
+    fn insert_org_and_account(
+        &mut self,
+        org: &OrgRecord,
+        account: &AccountRecord,
+    ) -> Result<(), StoreError> {
+        forward(self, |store| store.insert_org_and_account(org, account))
     }
 }
 

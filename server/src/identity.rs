@@ -57,6 +57,47 @@ impl<S: ControlStore> LocalIdentity<S> {
             .map_err(map_store)
     }
 
+    /// Create the org and its first admin account in one store transaction.
+    ///
+    /// The account id advances only after the store commits. A failure leaves
+    /// no org, so bootstrap is not closed.
+    pub fn create_org_with_admin(
+        &mut self,
+        org_id: OrgId,
+        display_name: impl Into<String>,
+        username: impl Into<String>,
+        password: &str,
+        now: i64,
+    ) -> Result<AccountId, IdentityError> {
+        let username = username.into();
+        if username.is_empty() || password.is_empty() {
+            return Err(IdentityError::Invalid);
+        }
+        let roles = normalize_roles(&["admin"])?;
+        let next = self.next_id;
+        let account_id =
+            AccountId::new(format!("acct-{next:016x}")).map_err(|_| IdentityError::Invalid)?;
+        let salt = salt_for(org_id.as_str(), &username, next);
+        let org = OrgRecord {
+            org_id: org_id.clone(),
+            display_name: display_name.into(),
+            created_at: now,
+        };
+        let account = AccountRecord {
+            account_id: account_id.clone(),
+            org_id,
+            username,
+            password_salt: salt,
+            password_hash: hash_password(&salt, password),
+            roles,
+        };
+        self.store
+            .insert_org_and_account(&org, &account)
+            .map_err(map_store)?;
+        self.next_id = self.next_id.saturating_add(1);
+        Ok(account_id)
+    }
+
     pub fn create_account(
         &mut self,
         org_id: OrgId,
