@@ -185,5 +185,6 @@ fn map_store(error: StoreError) -> IdentityError {
     match error {
         StoreError::Duplicate | StoreError::Conflict => IdentityError::Conflict,
         StoreError::NotFound => IdentityError::NotFound,
+        StoreError::Unavailable(_) => IdentityError::Unavailable,
     }
 }

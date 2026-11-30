@@ -12,6 +12,8 @@ pub enum StoreError {
     NotFound,
     #[error("record conflicted with a stored invariant")]
     Conflict,
+    #[error("postgres store is unavailable: {0}")]
+    Unavailable(String),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

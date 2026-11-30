@@ -45,6 +45,7 @@ pub enum DenyReason {
     EnrollmentExpired,
     ScopeDenied,
     NoActiveLease,
+    InsufficientTier,
 }
 
 /// Org and control-plane key the agent trusts for leases and revocations.
@@ -61,6 +62,7 @@ pub struct LeaseDecision {
     pub signed_tier: Tier,
     pub scope: Scope,
     pub generation: u64,
+    pub expires_at: i64,
 }
 
 #[derive(Clone, Debug)]
@@ -135,6 +137,7 @@ impl LeaseVerifier {
             signed_tier: presented.lease.tier,
             scope: presented.lease.scope.clone(),
             generation: presented.lease.generation,
+            expires_at: presented.lease.expires_at,
         })
     }
 

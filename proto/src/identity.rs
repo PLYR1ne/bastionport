@@ -60,6 +60,8 @@ pub enum IdentityError {
     NotFound,
     #[error("identity record was invalid")]
     Invalid,
+    #[error("identity store is unavailable")]
+    Unavailable,
 }
 
 /// Sovereign identity surface (ADR-001).

@@ -13,3 +13,4 @@ telemetry = []
 
 [dependencies]
 enki-proto = { path = "../proto" }
+tokio.workspace = true

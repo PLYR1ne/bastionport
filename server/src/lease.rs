@@ -22,6 +22,8 @@ pub enum LeaseIssueError {
     GenerationConflict,
     #[error("lease record was invalid")]
     Invalid,
+    #[error("lease store is unavailable")]
+    Unavailable,
 }
 
 pub struct LeaseRequest {
@@ -121,5 +123,6 @@ fn map_store(error: StoreError) -> LeaseIssueError {
     match error {
         StoreError::NotFound => LeaseIssueError::NotFound,
         StoreError::Duplicate | StoreError::Conflict => LeaseIssueError::GenerationConflict,
+        StoreError::Unavailable(_) => LeaseIssueError::Unavailable,
     }
 }

@@ -34,6 +34,10 @@ impl OpaquePayload {
     pub fn is_empty(&self) -> bool {
         self.bytes.is_empty()
     }
+
+    pub(crate) fn as_slice(&self) -> &[u8] {
+        &self.bytes
+    }
 }
 
 impl fmt::Debug for OpaquePayload {
