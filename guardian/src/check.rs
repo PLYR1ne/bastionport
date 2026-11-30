@@ -83,6 +83,8 @@ pub fn check_repository(root: &Path) -> Result<PolicyReport, CheckError> {
     check_agent_policy(root, &mut findings)?;
     check_bridges(root, &mut findings)?;
     check_adr(root, &mut findings)?;
+    check_merge_settings(root, &mut findings)?;
+    check_secret_material(root, &mut findings)?;
     check_key_hierarchy(root, &mut findings)?;
     check_schema_snapshot(root, &mut findings)?;
     check_relay_opacity(root, &mut findings)?;
@@ -212,33 +214,64 @@ fn check_sources(root: &Path, findings: &mut Vec<Finding>) -> Result<(), CheckEr
                 ));
             }
         }
+        let gated = policy_engine_allows(&path, &text);
         for snippet in forbidden_network_snippets() {
-            if text.contains(snippet) {
+            if text.contains(snippet) && !gated {
                 findings.push(Finding::error(
                     "network",
-                    format!("{} contains {snippet}", display_path(&path)),
+                    format!(
+                        "{} contains {snippet} outside the policy engine",
+                        display_path(&path)
+                    ),
                 ));
             }
         }
-        if uses_sockets(&text) && !loopback_only(&text) {
+        if uses_sockets(&text) && !loopback_only(&text) && !gated {
             findings.push(Finding::error(
                 "network",
                 format!(
-                    "{} opens a socket without binding and dialing 127.0.0.1 only",
+                    "{} opens a socket outside the policy engine without binding and dialing 127.0.0.1 only",
                     display_path(&path)
                 ),
             ));
+        }
+        for snippet in device_access_snippets() {
+            if text.contains(snippet) && !gated {
+                findings.push(Finding::error(
+                    "device",
+                    format!(
+                        "{} wires a device ({snippet}) outside the policy engine",
+                        display_path(&path)
+                    ),
+                ));
+            }
         }
     }
     Ok(())
 }
 
 fn check_ci(root: &Path, findings: &mut Vec<Finding>) -> Result<(), CheckError> {
-    let path = root.join(".github/workflows/ci.yml");
-    let Some(text) = read_optional(&path)? else {
-        findings.push(Finding::error("ci", ".github/workflows/ci.yml is missing"));
+    let mut workflows = Vec::new();
+    collect_files(
+        &root.join(".github/workflows"),
+        &["yml", "yaml"],
+        &mut workflows,
+    )?;
+    if workflows.is_empty() {
+        findings.push(Finding::error(
+            "ci",
+            ".github/workflows is missing a workflow",
+        ));
         return Ok(());
-    };
+    }
+    let mut combined = String::new();
+    for path in &workflows {
+        let text = read_to_string(path)?;
+        combined.push_str(&text);
+        combined.push('\n');
+        check_action_pins(&text, findings);
+        ci_egress_findings(path, &text, findings);
+    }
     for needle in [
         "cargo test --workspace",
         "cargo clippy --workspace --all-targets -- -D warnings",
@@ -246,14 +279,66 @@ fn check_ci(root: &Path, findings: &mut Vec<Finding>) -> Result<(), CheckError> 
         "cargo build --locked --release -p enki-server --bin enki-server",
         "sha256sum",
         "id-token: write",
+        "\n  test:\n",
+        "\n  clippy:\n",
+        "\n  guardian:\n",
+        "\n  postgres-restart:\n",
+        "\n  smoke-airgap:\n",
+        "\n  provenance:\n",
+        "\n  automerge:\n",
+        "\n  revert-main:\n",
+        "bash scripts/origin-automerge.sh",
+        "bash scripts/origin-revert.sh",
     ] {
-        if !text.contains(needle) {
+        if !combined.contains(needle) {
             findings.push(Finding::error(
                 "ci",
-                format!(".github/workflows/ci.yml is missing `{needle}`"),
+                format!("CI workflows are missing `{needle}`"),
             ));
         }
     }
+    let mut scripts = Vec::new();
+    collect_files(&root.join("scripts"), &["sh"], &mut scripts)?;
+    if scripts.is_empty() {
+        findings.push(Finding::error(
+            "ci",
+            "scripts/ is missing the automerge scripts",
+        ));
+        return Ok(());
+    }
+    let mut script_text = String::new();
+    for path in &scripts {
+        let text = read_to_string(path)?;
+        script_text.push_str(&text);
+        script_text.push('\n');
+        ci_egress_findings(path, &text, findings);
+    }
+    for needle in [
+        "https://api.cursor.com/v1/origin/repos/",
+        "expectedHeadSha",
+        "ORIGIN_APP_PRIVATE_KEY",
+        "governance/AUTOMERGE_PAUSED",
+        "governance/verdicts/pr-",
+        "enki-automerge-revert:",
+        "/merge",
+    ] {
+        if !script_text.contains(needle) {
+            findings.push(Finding::error(
+                "ci",
+                format!("automerge scripts are missing `{needle}`"),
+            ));
+        }
+    }
+    if script_text.contains("/auto_merge") {
+        findings.push(Finding::error(
+            "ci",
+            "automerge scripts must call Merge Pull Request, not native auto-merge",
+        ));
+    }
+    Ok(())
+}
+
+fn check_action_pins(text: &str, findings: &mut Vec<Finding>) {
     for line in text.lines() {
         let trimmed = line.trim();
         let Some(rest) = trimmed.strip_prefix("uses:") else {
@@ -275,7 +360,6 @@ fn check_ci(root: &Path, findings: &mut Vec<Finding>) -> Result<(), CheckError> 
             ));
         }
     }
-    Ok(())
 }
 
 fn check_agent_policy(root: &Path, findings: &mut Vec<Finding>) -> Result<(), CheckError> {
@@ -364,12 +448,94 @@ fn check_adr(root: &Path, findings: &mut Vec<Finding>) -> Result<(), CheckError>
         "guardian/",
         "MAX_CLOCK_SKEW_SECS = 30",
         "IdentityProvider",
+        "sole ratifier under E8. Superseded in part by ADR-002.",
+        "E12. Superseded in part by ADR-002.",
     ] {
         if !text.contains(needle) {
             findings.push(Finding::error(
                 "adr",
                 format!("ADR-001 is missing `{needle}`"),
             ));
+        }
+    }
+    let adr2 = root.join("docs/adr/ADR-002-automated-governance.md");
+    let Some(text) = read_optional(&adr2)? else {
+        findings.push(Finding::error(
+            "adr",
+            "docs/adr/ADR-002-automated-governance.md is missing",
+        ));
+        return Ok(());
+    };
+    for needle in [
+        "Status:** Proposed",
+        "Supersedes ADR-001 E8 and E12",
+        "no human click",
+        "governance/AUTOMERGE_PAUSED",
+        "governance/verdicts/pr-",
+        "PASS WITH NOTES",
+        "mTLS",
+        "kill switch",
+        "canary",
+        "egress",
+        "ORIGIN_APP_PRIVATE_KEY",
+        "compensating controls",
+        "accepted risk",
+        "POST /v1/origin/repos/{owner}/{repo}/pulls/{number}/merge",
+    ] {
+        if !text.contains(needle) {
+            findings.push(Finding::error(
+                "adr",
+                format!("ADR-002 is missing `{needle}`"),
+            ));
+        }
+    }
+    Ok(())
+}
+
+fn check_merge_settings(root: &Path, findings: &mut Vec<Finding>) -> Result<(), CheckError> {
+    let path = root.join("governance/merge-settings.json");
+    let Some(text) = read_optional(&path)? else {
+        findings.push(Finding::error(
+            "merge-settings",
+            "governance/merge-settings.json is missing",
+        ));
+        return Ok(());
+    };
+    for needle in [
+        "\"allow_merge_commit\": true",
+        "\"allow_squash_merge\": true",
+        "\"linear_history\": false",
+    ] {
+        if !text.contains(needle) {
+            findings.push(Finding::error(
+                "merge-settings",
+                format!("governance/merge-settings.json is missing {needle}"),
+            ));
+        }
+    }
+    Ok(())
+}
+
+fn check_secret_material(root: &Path, findings: &mut Vec<Finding>) -> Result<(), CheckError> {
+    let mut files = Vec::new();
+    for member in EXPECTED_MEMBERS {
+        collect_files(&root.join(member), &["rs", "toml"], &mut files)?;
+    }
+    collect_files(&root.join(".github"), &["yml", "yaml"], &mut files)?;
+    collect_files(&root.join("scripts"), &["sh"], &mut files)?;
+    collect_files(&root.join("governance"), &["json"], &mut files)?;
+    files.push(root.join("Cargo.toml"));
+    for path in files {
+        let Some(text) = read_optional(&path)? else {
+            continue;
+        };
+        for needle in secret_markers() {
+            if contains_secret_marker(&text, needle) {
+                findings.push(Finding::error(
+                    "secret",
+                    format!("{} contains a secret marker", display_path(&path)),
+                ));
+            }
         }
     }
     Ok(())
@@ -544,6 +710,162 @@ fn forbidden_network_snippets() -> [&'static str; 2] {
     [concat!("Udp", "Socket"), concat!("req", "west")]
 }
 
+fn device_access_snippets() -> [&'static str; 6] {
+    [
+        concat!("/dev/", "input"),
+        concat!("/dev/", "uinput"),
+        concat!("Send", "Input"),
+        concat!("CG", "Event"),
+        concat!("CGDisplay", "Stream"),
+        concat!("XTest", "Fake"),
+    ]
+}
+
+fn secret_markers() -> [&'static str; 4] {
+    [
+        concat!("-----BE", "GIN "),
+        concat!("oi", "t_"),
+        concat!("gh", "p_"),
+        concat!("github_", "pat_"),
+    ]
+}
+
+/// A marker counts only when a private-key banner is present, or a token
+/// prefix is followed by at least eight more token characters. A denylist that
+/// names the prefix and then stops is not a committed secret.
+fn contains_secret_marker(text: &str, marker: &str) -> bool {
+    if marker.contains(' ') {
+        return text.contains(marker);
+    }
+    let mut rest = text;
+    while let Some(index) = rest.find(marker) {
+        let after = &rest[index + marker.len()..];
+        let token_len = after
+            .chars()
+            .take_while(|character| character.is_ascii_alphanumeric() || *character == '_')
+            .count();
+        if token_len >= 8 {
+            return true;
+        }
+        rest = &rest[index + marker.len()..];
+    }
+    false
+}
+
+/// Production dials and real device backends are allowed only in a policy-engine
+/// file that names every ADR-002 control. Loopback code stays outside that file.
+fn policy_engine_allows(path: &Path, text: &str) -> bool {
+    let normalized = path.to_string_lossy().replace('\\', "/");
+    let engine = normalized.ends_with("/agent/src/policy_engine.rs")
+        || normalized.ends_with("/server/src/policy_engine.rs")
+        || normalized.ends_with("/relay/src/policy_engine.rs");
+    engine
+        && [
+            "lease",
+            "pinned",
+            "audit",
+            "kill_switch",
+            "egress",
+            "mtls",
+            "canary",
+        ]
+        .iter()
+        .all(|needle| text.contains(needle))
+}
+
+const CI_EGRESS_HOSTS: &[&str] = &["api.cursor.com", "origin.cursor.com"];
+
+fn ci_egress_findings(path: &Path, text: &str, findings: &mut Vec<Finding>) {
+    for line in text.lines() {
+        let trimmed = line.trim();
+        if trimmed.starts_with('#') {
+            continue;
+        }
+        let lower = trimmed.to_ascii_lowercase();
+        if lower.contains("apt-get")
+            || lower.contains("apt install")
+            || lower.contains("pip install")
+            || lower.contains("npm install")
+            || lower.contains("pnpm ")
+            || lower.contains("yarn add")
+        {
+            findings.push(Finding::error(
+                "ci-egress",
+                format!(
+                    "{} has an ungated package install: {trimmed}",
+                    display_path(path)
+                ),
+            ));
+        }
+        if lower.contains("image:")
+            && (lower.contains("latest") || !lower.chars().any(|c| c.is_ascii_digit()))
+        {
+            findings.push(Finding::error(
+                "ci-egress",
+                format!(
+                    "{} image is not version-pinned: {trimmed}",
+                    display_path(path)
+                ),
+            ));
+        }
+        let hosts = https_hosts(trimmed);
+        if hosts
+            .iter()
+            .any(|host| host == "http" || !CI_EGRESS_HOSTS.contains(&host.as_str()))
+        {
+            findings.push(Finding::error(
+                "ci-egress",
+                format!(
+                    "{} dials a host outside the Origin allowlist: {trimmed}",
+                    display_path(path)
+                ),
+            ));
+        }
+        let probe = lower.contains("command -v");
+        if !probe
+            && (lower.contains("curl ") || lower.contains("wget "))
+            && !hosts
+                .iter()
+                .any(|host| CI_EGRESS_HOSTS.contains(&host.as_str()))
+        {
+            findings.push(Finding::error(
+                "ci-egress",
+                format!(
+                    "{} fetches without an allowlisted URL: {trimmed}",
+                    display_path(path)
+                ),
+            ));
+        }
+    }
+}
+
+fn https_hosts(line: &str) -> Vec<String> {
+    let bytes = line.as_bytes();
+    let mut hosts = Vec::new();
+    let mut index = 0;
+    while index < bytes.len() {
+        if line[index..].starts_with("https://") {
+            index += "https://".len();
+            let start = index;
+            while index < bytes.len()
+                && !matches!(
+                    bytes[index],
+                    b'/' | b' ' | b'"' | b'\'' | b'`' | b')' | b'}' | b','
+                )
+            {
+                index += 1;
+            }
+            hosts.push(line[start..index].to_string());
+        } else if line[index..].starts_with("http://") {
+            hosts.push("http".to_string());
+            index += "http://".len();
+        } else {
+            index += 1;
+        }
+    }
+    hosts
+}
+
 fn uses_sockets(text: &str) -> bool {
     text.contains(concat!("tokio::", "net"))
         || text.contains(concat!("Tcp", "Listener"))
@@ -600,7 +922,11 @@ fn is_ipv4(token: &str) -> bool {
         })
 }
 
-fn collect_rust_files(dir: &Path, out: &mut Vec<PathBuf>) -> Result<(), CheckError> {
+fn collect_files(
+    dir: &Path,
+    extensions: &[&str],
+    out: &mut Vec<PathBuf>,
+) -> Result<(), CheckError> {
     if !dir.exists() {
         return Ok(());
     }
@@ -621,12 +947,20 @@ fn collect_rust_files(dir: &Path, out: &mut Vec<PathBuf>) -> Result<(), CheckErr
             if path.file_name().and_then(|name| name.to_str()) == Some("target") {
                 continue;
             }
-            collect_rust_files(&path, out)?;
-        } else if path.extension().and_then(|ext| ext.to_str()) == Some("rs") {
+            collect_files(&path, extensions, out)?;
+        } else if path
+            .extension()
+            .and_then(|ext| ext.to_str())
+            .is_some_and(|ext| extensions.contains(&ext))
+        {
             out.push(path);
         }
     }
     Ok(())
+}
+
+fn collect_rust_files(dir: &Path, out: &mut Vec<PathBuf>) -> Result<(), CheckError> {
+    collect_files(dir, &["rs"], out)
 }
 
 fn read_optional(path: &Path) -> Result<Option<String>, CheckError> {
@@ -649,4 +983,44 @@ fn read_to_string(path: &Path) -> Result<String, CheckError> {
 
 fn display_path(path: &Path) -> String {
     path.display().to_string()
+}
+
+#[cfg(test)]
+mod policy_engine_tests {
+    use super::*;
+
+    #[test]
+    fn policy_engine_file_with_controls_may_leave_loopback() {
+        let path = Path::new("/repo/agent/src/policy_engine.rs");
+        let text = "lease pinned audit kill_switch egress mtls canary";
+        assert!(policy_engine_allows(path, text));
+        assert!(!policy_engine_allows(
+            Path::new("/repo/agent/src/session.rs"),
+            text
+        ));
+        assert!(!policy_engine_allows(path, "lease only"));
+    }
+
+    #[test]
+    fn ci_egress_allows_origin_and_rejects_other_hosts() {
+        let mut findings = Vec::new();
+        ci_egress_findings(
+            Path::new("scripts/origin-automerge.sh"),
+            "curl -fsS https://api.cursor.com/v1/origin/repos/acme/enki/pulls/1/merge\n",
+            &mut findings,
+        );
+        assert!(findings.is_empty(), "{findings:?}");
+        ci_egress_findings(
+            Path::new("scripts/origin-automerge.sh"),
+            "command -v curl >/dev/null\n",
+            &mut findings,
+        );
+        assert!(findings.is_empty(), "{findings:?}");
+        ci_egress_findings(
+            Path::new("scripts/origin-automerge.sh"),
+            "curl -fsS https://example.com/payload\n",
+            &mut findings,
+        );
+        assert!(findings.iter().any(|finding| finding.code == "ci-egress"));
+    }
 }

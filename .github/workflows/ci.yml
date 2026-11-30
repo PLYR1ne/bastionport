@@ -8,7 +8,19 @@ permissions:
   contents: read
 
 jobs:
-  verify:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Rust toolchain
+        uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc
+        with:
+          toolchain: 1.83.0
+      - name: Test
+        run: cargo test --workspace
+
+  clippy:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -18,12 +30,26 @@ jobs:
         with:
           toolchain: 1.83.0
           components: clippy
-      - name: Test
-        run: cargo test --workspace
       - name: Clippy
         run: cargo clippy --workspace --all-targets -- -D warnings
+
+  guardian:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Rust toolchain
+        uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc
+        with:
+          toolchain: 1.83.0
       - name: Guardian
         run: cargo run -p guardian -- audit
+
+  smoke-airgap:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
       - name: Air-gap smoke
         run: bash deploy/smoke-airgap.sh
 
@@ -50,15 +76,6 @@ jobs:
         uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc
         with:
           toolchain: 1.83.0
-      - name: Postgres client
-        run: sudo apt-get update && sudo apt-get install -y postgresql-client
-      - name: Apply migrations
-        env:
-          PGPASSWORD: enki-ci
-        run: |
-          for file in server/migrations/0001_init.sql server/migrations/0002_recordings.sql server/migrations/0003_audit.sql; do
-            psql "host=127.0.0.1 port=5432 user=enki dbname=enki" -v ON_ERROR_STOP=1 -f "$file"
-          done
       - name: Restart persistence
         env:
           ENKI_POSTGRES_DSN: host=127.0.0.1 port=5432 user=enki password=enki-ci dbname=enki
@@ -72,8 +89,7 @@ jobs:
           esac
           cargo test -p enki-server --test postgres_restart -- --nocapture --exact serve_restart_persists_org_audit_and_revocation_floor
 
-  supply-chain:
-    if: startsWith(github.ref, 'refs/tags/v')
+  provenance:
     runs-on: ubuntu-latest
     permissions:
       id-token: write
@@ -137,6 +153,7 @@ jobs:
             --output-certificate enki-server.pem \
             target/release/enki-server
       - name: Retain verification files
+        if: startsWith(github.ref, 'refs/tags/v')
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: enki-server-release
@@ -148,3 +165,45 @@ jobs:
             enki-server.att
             enki-server.pem
             ${{ steps.slsa.outputs.bundle-path }}
+
+  automerge:
+    needs: [test, clippy, guardian, postgres-restart, smoke-airgap, provenance]
+    if: github.event_name == 'pull_request' && github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Rust toolchain
+        uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc
+        with:
+          toolchain: 1.83.0
+      - name: Evaluate gates and merge
+        env:
+          ORIGIN_APP_ID: ${{ vars.ORIGIN_APP_ID }}
+          ORIGIN_INSTALLATION_ID: ${{ vars.ORIGIN_INSTALLATION_ID }}
+          ORIGIN_APP_PRIVATE_KEY: ${{ secrets.ORIGIN_APP_PRIVATE_KEY }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          CHECK_TEST: ${{ needs.test.result }}
+          CHECK_CLIPPY: ${{ needs.clippy.result }}
+          CHECK_GUARDIAN: ${{ needs.guardian.result }}
+          CHECK_POSTGRES_RESTART: ${{ needs['postgres-restart'].result }}
+          CHECK_SMOKE_AIRGAP: ${{ needs['smoke-airgap'].result }}
+          CHECK_PROVENANCE: ${{ needs.provenance.result }}
+        run: bash scripts/origin-automerge.sh
+
+  revert-main:
+    needs: [test, clippy, guardian, postgres-restart, smoke-airgap, provenance]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && failure()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+      - name: Revert the failing main commit
+        env:
+          ORIGIN_APP_ID: ${{ vars.ORIGIN_APP_ID }}
+          ORIGIN_INSTALLATION_ID: ${{ vars.ORIGIN_INSTALLATION_ID }}
+          ORIGIN_APP_PRIVATE_KEY: ${{ secrets.ORIGIN_APP_PRIVATE_KEY }}
+        run: bash scripts/origin-revert.sh

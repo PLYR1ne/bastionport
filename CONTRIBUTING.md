@@ -10,12 +10,12 @@ MeshCentral and RustDesk are design prior art. Credit them in [CREDITS.md](CREDI
 
 - Pin direct crates in the workspace `Cargo.toml` and commit `Cargo.lock`.
 - Keep the default feature set of `enki-agent` empty. The `telemetry` feature stays empty.
-- Do not add a dependency that opens a network socket on behalf of the agent, relay, or server. Loopback mutual TLS lives in `proto`.
+- Do not add an ungated outbound client. Loopback mutual TLS in `proto` remains the air-gap path. Production sockets and real device backends (screen capture, input injection) are allowed only in `agent/src/policy_engine.rs`, `server/src/policy_engine.rs`, or `relay/src/policy_engine.rs`, and only when that file names the lease, pinned identity, audit log, kill switch, egress allowlist, mTLS, and canary controls from [ADR-002](docs/adr/ADR-002-automated-governance.md).
 - `rcgen` is a development dependency for ephemeral test certificates. It is not part of the runtime binaries.
 
 ## Guardian boundaries
 
-Guardian is read-only. It reports on a branch or pull request. It cannot merge, sign, or read secrets. That boundary is repository RBAC, a separate service account, and branch protection. It is not a prompt convention.
+Guardian is read-only. It reports on a branch or pull request. It cannot merge, sign, or read secrets. That boundary is repository RBAC, a separate service account, and branch protection. It is not a prompt convention. A human does not click merge. The automerge job in [ADR-002](docs/adr/ADR-002-automated-governance.md) merges when the gates pass. `guardian gates` only evaluates a snapshot.
 
 `guardian audit` checks the Apache-2.0 license, the workspace members, the permissive dependency allowlist, `MAX_CLOCK_SKEW_SECS = 30`, `bridges.yaml`, [docs/security/key-hierarchy-and-revocation.md](docs/security/key-hierarchy-and-revocation.md), the absence of insecure TLS bypasses, and `proto/schema.snapshot`.
 

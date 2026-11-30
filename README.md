@@ -9,7 +9,7 @@ The license is [Apache-2.0](LICENSE). Design prior art is credited in [CREDITS.m
 ## Why this shape
 
 - **Local-first.** The sovereign identity issuer is a single binary. Google, Microsoft Entra, and Keycloak are OIDC bridges in [`bridges.yaml`](bridges.yaml). They ship disabled (`file_enabled: false`) and they are never the system of record.
-- **Air-gap.** An operator can boot the stack with no path to the public internet. Binaries bind `127.0.0.1` unless an operator is holding a loopback deployment they already trust. The relay and the control plane do not phone home.
+- **Air-gap.** An operator can boot the stack with no path to the public internet. The air-gap commands bind `127.0.0.1`. Production may dial real networks and wire real devices only through the policy engine and leases in [ADR-002](docs/adr/ADR-002-automated-governance.md). The relay and the control plane do not phone home.
 - **Deterministic leases.** The control plane signs a lease. The agent checks the signature, the expiry, the tier, and the scope locally. Expiry is deny. A backward clock jump is deny. There is no offline grace and no auto-chaining. Clock skew is the code constant `MAX_CLOCK_SKEW_SECS = 30`, not a configuration flag.
 - **Enrollment is not login.** A device joins with an org-bound token tied to the device key. That token does not travel through the identity provider. An identity-provider compromise does not become a device-enrollment compromise.
 
@@ -58,7 +58,7 @@ cargo run -p enki-server -- check --bridges bridges.yaml
 - Session recordings are sealed to an org-held public key before upload. The relay and the control plane store ciphertext only.
 - Updates are TUF-style and opt-in. The agent verifies metadata it already has. It does not fetch. A missed rotation overlap forces re-enrollment.
 - CI may produce an SBOM, a keyless cosign attestation, and keyless SLSA provenance. It does not hold a key the agent trusts. Verification is [docs/deploy/verify-release.md](docs/deploy/verify-release.md).
-- Guardian can read the tree and report on a branch or pull request. It cannot merge, sign, or read secrets.
+- Guardian can read the tree and report on a branch or pull request. It cannot merge, sign, or read secrets. Pull requests merge through the ADR-002 automerge job when its gates pass, with no separate human click.
 
 The reporting process and the explicit non-goals are in [SECURITY.md](SECURITY.md). The key hierarchy and revocation runbook is [docs/security/key-hierarchy-and-revocation.md](docs/security/key-hierarchy-and-revocation.md). The offline TUF ceremony is [docs/security/key-ceremony-runbook.md](docs/security/key-ceremony-runbook.md). The ratified architecture is [ADR-001](docs/adr/0001-architecture.md).
 
