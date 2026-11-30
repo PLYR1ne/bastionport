@@ -11,11 +11,13 @@
 
 pub mod agent;
 pub mod lease;
+pub mod update;
 
-pub use agent::Agent;
+pub use agent::{Agent, SealError};
 pub use lease::{
     AccessMode, DenyReason, KeyPin, LeaseDecision, LeaseVerifier, MAX_CLOCK_SKEW_SECS,
 };
+pub use update::{UpdateError, UpdateVerifier};
 
 /// `true` only when this crate is built with `--features telemetry`.
 pub const TELEMETRY_ENABLED: bool = cfg!(feature = "telemetry");

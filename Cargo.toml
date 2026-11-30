@@ -11,10 +11,16 @@ rust-version = "1.75"
 
 [workspace.dependencies]
 # Direct crates are pinned to versions that build on Rust 1.83.
+# Licenses stay inside Apache-2.0 / MIT / BSD-3-Clause / ISC.
 enki-proto = { path = "proto" }
 enki-agent = { path = "agent" }
+chacha20poly1305 = { version = "=0.10.1", default-features = false, features = ["alloc"] }
 ed25519-dalek = { version = "=2.1.1", default-features = false, features = ["std", "fast", "zeroize"] }
 serde = { version = "=1.0.210", features = ["derive"] }
 serde_yaml = "=0.9.34"
 sha2 = "=0.10.8"
 thiserror = "=1.0.69"
+# x25519-dalek's zeroize feature pulls zeroize_derive. Cargo.lock pins
+# zeroize_derive to 1.4.3; 1.5.0 needs Rust 1.85.
+x25519-dalek = { version = "=2.0.1", default-features = false, features = ["alloc", "static_secrets", "zeroize"] }
+zeroize = { version = "=1.8.2", default-features = false }

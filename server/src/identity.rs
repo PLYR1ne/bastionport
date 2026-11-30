@@ -61,7 +61,18 @@ impl<S: ControlStore> LocalIdentity<S> {
         username: impl Into<String>,
         password: &str,
     ) -> Result<AccountId, IdentityError> {
+        self.create_account_with_roles(org_id, username, password, &["member"])
+    }
+
+    pub fn create_account_with_roles(
+        &mut self,
+        org_id: OrgId,
+        username: impl Into<String>,
+        password: &str,
+        roles: &[&str],
+    ) -> Result<AccountId, IdentityError> {
         let username = username.into();
+        let roles = normalize_roles(roles)?;
         let next = self.next_id;
         self.next_id = self.next_id.saturating_add(1);
         let account_id =
@@ -73,7 +84,7 @@ impl<S: ControlStore> LocalIdentity<S> {
             username,
             password_salt: salt,
             password_hash: hash_password(&salt, password),
-            roles: vec!["member".to_string()],
+            roles,
         };
         self.store.insert_account(&record).map_err(map_store)?;
         Ok(account_id)
@@ -147,6 +158,27 @@ impl<S: ControlStore> IdentityProvider for LocalIdentity<S> {
     fn revoke(&mut self, session_id: &SessionId) -> Result<(), IdentityError> {
         self.store.revoke_session(session_id).map_err(map_store)
     }
+}
+
+fn normalize_roles(roles: &[&str]) -> Result<Vec<String>, IdentityError> {
+    if roles.is_empty() || roles.len() > 8 {
+        return Err(IdentityError::Invalid);
+    }
+    let mut out = Vec::with_capacity(roles.len());
+    for role in roles {
+        if !valid_role(role) || out.iter().any(|existing| existing == role) {
+            return Err(IdentityError::Invalid);
+        }
+        out.push((*role).to_string());
+    }
+    Ok(out)
+}
+
+fn valid_role(role: &str) -> bool {
+    (1..=32).contains(&role.len())
+        && role
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_')
 }
 
 fn map_store(error: StoreError) -> IdentityError {

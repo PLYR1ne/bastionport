@@ -87,6 +87,17 @@ impl<S: ControlStore> LocalControlPlane<S> {
         self.identity.create_account(org_id, username, password)
     }
 
+    pub fn create_account_with_roles(
+        &mut self,
+        org_id: OrgId,
+        username: impl Into<String>,
+        password: &str,
+        roles: &[&str],
+    ) -> Result<AccountId, IdentityError> {
+        self.identity
+            .create_account_with_roles(org_id, username, password, roles)
+    }
+
     pub fn issue_enrollment(
         &mut self,
         request: EnrollmentRequest,

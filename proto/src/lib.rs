@@ -11,8 +11,10 @@ pub mod enrollment;
 pub mod id;
 pub mod identity;
 pub mod lease;
+pub mod recording;
 pub mod relay;
 pub mod sign;
+pub mod update;
 
 pub use bridges::{
     load_bridges_yaml, parse_bridges_yaml, validate_bridges, BridgesDocument, BridgesError,
@@ -24,11 +26,22 @@ pub use identity::{
     AuthenticatedSession, Credentials, IdentityError, IdentityProvider, OrgResolution,
 };
 pub use lease::{Capability, Lease, RevocationNotice, Scope, SignedLease, SignedRevocation, Tier};
+pub use recording::{
+    open_recording, seal_recording, OpenedRecording, RecordingChunk, RecordingError,
+    RecordingHeader, RecordingPublicKey, RecordingSecretKey, SealedRecording,
+    MAX_RECORDING_CHUNK_LEN,
+};
 pub use relay::{OpaquePayload, RelayEnvelope, RoutingMetadata};
 pub use sign::{
     canonical_enrollment_bytes, canonical_lease_bytes, canonical_revocation_bytes, sign_enrollment,
     sign_lease, sign_revocation, verify_enrollment, verify_lease, verify_revocation, SignError,
     ENROLLMENT_DOMAIN, LEASE_DOMAIN, REVOCATION_DOMAIN,
+};
+pub use update::{
+    root_signing_bytes, sign_root, sign_targets, sorted_root_keys, target_digest, target_matches,
+    targets_signing_bytes, verify_threshold, RootMetadata, SignedRoot, SignedTargets, TargetEntry,
+    TargetsMetadata, ThresholdSignature, UpdateSignError, MAX_SIGNATURES, MAX_TARGETS,
+    MAX_THRESHOLD_KEYS, UPDATE_ROOT_DOMAIN, UPDATE_TARGETS_DOMAIN,
 };
 
 /// Revision of the shared protocol types.

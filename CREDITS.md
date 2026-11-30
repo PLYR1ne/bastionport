@@ -22,4 +22,14 @@ This repository is a clean-room implementation. The projects below are design pr
 
 ## Statement
 
-Nothing in this repository is a derivative work of MeshCentral or RustDesk. Permissive third-party crates, when they arrive, will be credited with their own notices. Patented video codecs stay behind a plugin boundary and are not part of the Apache-2.0 core.
+Nothing in this repository is a derivative work of MeshCentral or RustDesk. Patented video codecs stay behind a plugin boundary and are not part of the Apache-2.0 core.
+
+## Cryptographic crates
+
+These are linked dependencies, not copied source. Each one is Apache-2.0, MIT, or BSD-3-Clause.
+
+- `ed25519-dalek` and `x25519-dalek` (BSD-3-Clause), with `curve25519-dalek` and `zeroize` (BSD-3-Clause, and Apache-2.0 OR MIT).
+- `chacha20poly1305` and `sha2` (Apache-2.0 OR MIT).
+- `serde` and `thiserror` (Apache-2.0 OR MIT).
+
+`Cargo.lock` pins `zeroize_derive` to 1.4.3 so the workspace builds on the Rust 1.83 toolchain. Version 1.5.0 requires Rust 1.85.
