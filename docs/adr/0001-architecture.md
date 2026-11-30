@@ -2,7 +2,7 @@
 
 - **Status:** Ratified
 - **Date:** 2026-11-29
-- **Ratifier:** Chadwick (Origin), sole ratifier under E8
+- **Ratifier:** Chadwick (Origin), sole ratifier under E8. Superseded in part by ADR-002.
 - **Authority:** PLYR1 Build Doctrine v1.3.0 · Schema v0.4 · Origin: Chadwick
 - **Council consensus:** Unanimous (Gemini, Claude, ChatGPT, Grok, Cursor)
 - **Record:** `#enki-decisions`, 2026-11-29
@@ -38,6 +38,8 @@ Device enrollment uses a separate org-bound token tied to the device key. That t
 ### 3. Client security, T0–T3 leases, and telemetry
 
 Signed binaries boot in enrollment-only mode until they are org-bound. Screen and input stay unreachable while the agent is unenrolled. A visible tray always displays the enrolled org name and the active lease. The tray can display a lease. It cannot approve one.
+
+E12. Superseded in part by ADR-002.
 
 T0–T3 lease state works as follows. The control plane issues signed leases. Postgres is the source of truth for issuance and revocation. The Rust agent deterministically verifies signature, expiry, tier, and scope with no network round-trip. The agent may cache only the last accepted lease, the key pin, and a generation counter. It never mints a lease, raises a tier, or bypasses revocation.
 

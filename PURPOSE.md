@@ -10,7 +10,7 @@ ENKI is a clean-room, local-first remote desktop. An organization runs its own c
 - **Repository:** `chadwick-code/enki-private` (private)
 - **Foundational decision:** [ADR-001](docs/adr/0001-architecture.md), ratified 2026-11-29
 
-Chadwick is the sole Origin ratifier (E8). This file states the mission those decisions serve. The architecture lives in ADR-001.
+Chadwick owns the repository. E8's human merge click and E12's outright ban on production connectivity are superseded in part by [ADR-002](docs/adr/ADR-002-automated-governance.md). This file states the mission those decisions serve. The architecture lives in ADR-001, except those two items.
 
 ## Mission
 
@@ -23,7 +23,7 @@ Give an organization a remote-desktop path it can run air-gapped, with owner-hel
 - Enrolling a device through the identity provider. Enrollment is a separate org-bound token tied to the device key.
 - Offline grace, auto-chaining, or an agent that mints or raises a lease. Expiry or a backward clock jump is deny. Clock skew is `MAX_CLOCK_SKEW_SECS = 30` in code, not a config flag.
 - A relay that stores payloads, inspects frames, or terminates session keys. QUIC is deferred.
-- Guardian merging, signing, holding secrets, or pushing a protected branch.
+- Guardian merging, signing, holding secrets, or pushing a protected branch. A human click is not the merge path. The automerge workflow in ADR-002 merges a pull request after the gates pass, and that workflow is not Guardian.
 - CI minting a signature the agent trusts. Humans threshold-sign TUF root and targets offline.
 - Telemetry in the default build, an insecure-mode flag, installer-planted root certificates, or patented video codecs inside the Apache-2.0 core.
 - Choosing the public product name here. ENKI stays the internal codename until trademark clearance. The shortlist (Orcavane, Shoalward, Orcatide) is not a decision.

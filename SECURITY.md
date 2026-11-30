@@ -33,6 +33,9 @@ The full key classes, the overlap rule, and the compromise procedure are in [doc
 - OIDC bridges. `bridges.yaml` keeps `file_enabled: false` until every exit criterion is met, and `server check` fails if that flag is turned on early.
 - A configurable clock-skew window. `MAX_CLOCK_SKEW_SECS` is `30` in `agent/src/lease.rs`.
 - Guardian merge, release signing, and secret access. Those powers are absent from the guardian crate and are enforced by repository RBAC, a separate service account, and branch protection.
+- Ungated production network connections and unaudited device access. ADR-002 allows both only through the policy engine and a lease. Secrets and signing keys stay out of the repository. CI does not open an outbound connection except SHA-pinned actions, the locked Cargo fetch, the version-pinned Postgres image, and the Origin hosts named in ADR-002.
+
+Pull requests do not wait on a human merge click. The automerge job merges when ADR-002's gates pass. Guardian still cannot merge.
 
 ## Non-goals
 

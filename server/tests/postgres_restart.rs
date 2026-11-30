@@ -1,8 +1,8 @@
 //! Loopback Postgres restart persistence.
 //!
 //! The live path runs when `ENKI_POSTGRES_DSN` names `127.0.0.1`. The
-//! `postgres-restart` CI job sets that variable after applying migrations
-//! `0001` through `0003` and runs
+//! `postgres-restart` CI job sets that variable. This test applies migrations
+//! `0001` through `0003` when the schema is empty, then runs
 //! `serve_restart_persists_org_audit_and_revocation_floor`. Without the
 //! variable the test only checks the append-only migration text, so a default
 //! `cargo test` does not open a socket.

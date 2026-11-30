@@ -28,6 +28,34 @@ fn main() -> ExitCode {
         return ExitCode::SUCCESS;
     }
     match parsed.command.as_deref() {
+        Some("gates") => {
+            let Some(path) = parsed.option("file") else {
+                eprintln!(
+                    "usage: {} gates --file <snapshot.json>",
+                    BRAND.command_name("guardian")
+                );
+                return ExitCode::from(2);
+            };
+            match enki_guardian::evaluate_snapshot_file(std::path::Path::new(path)) {
+                Ok(decision) => {
+                    match decision.action {
+                        enki_guardian::GateAction::Merge { method } => {
+                            println!("decision: merge");
+                            println!("merge_method: {}", method.as_api());
+                        }
+                        enki_guardian::GateAction::Wait => println!("decision: wait"),
+                    }
+                    for reason in &decision.reasons {
+                        println!("reason: {reason}");
+                    }
+                    ExitCode::SUCCESS
+                }
+                Err(error) => {
+                    eprintln!("{}: {error}", BRAND.command_name("guardian"));
+                    ExitCode::from(1)
+                }
+            }
+        }
         Some("audit") => {
             let root = PathBuf::from(parsed.option("root").unwrap_or("."));
             match check_repository(&root) {
@@ -71,6 +99,9 @@ Usage:
   {command} --help
   {command} --version
   {command} audit [--root <path>]
+  {command} gates --file <snapshot.json>
+
+`gates` reports whether ADR-002 would merge. It does not merge.
 "
     )
 }

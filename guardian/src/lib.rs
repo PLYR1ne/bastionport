@@ -1,14 +1,19 @@
-//! Read-only policy check (ADR-001).
+//! Read-only policy check (ADR-001, ADR-002).
 //!
 //! Guardian reports on a branch or pull request. It does not merge, sign, read
 //! secrets, or push. Those powers are absent from this crate on purpose; repository
-//! RBAC is what enforces the boundary.
+//! RBAC is what enforces the boundary. `gates` evaluates an automerge snapshot and
+//! does not call the forge.
 
 #![forbid(unsafe_code)]
 
 mod check;
+mod gates;
 
 pub use check::{check_repository, CheckError, Finding, PolicyReport, Severity};
+pub use gates::{
+    evaluate_snapshot_file, evaluate_snapshot_str, GateAction, GateDecision, GateError, MergeMethod,
+};
 
 /// Powers this crate is willing to exercise. Merge, signing, and secret access are absent.
 pub const CAPABILITIES: &[&str] = &["read", "report-on-branch-or-pr"];
