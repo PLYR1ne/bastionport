@@ -15,7 +15,7 @@ use crate::enrollment::{EnrollmentError, EnrollmentIssuer, EnrollmentRequest};
 use crate::identity::LocalIdentity;
 use crate::lease::{LeaseIssueError, LeaseIssuer, LeaseRequest};
 use crate::memory::MemoryStore;
-use crate::store::ControlStore;
+use crate::store::{ControlStore, SessionRecord};
 
 #[derive(Debug, thiserror::Error, Clone, PartialEq, Eq)]
 pub enum PlaneError {
@@ -44,15 +44,29 @@ impl LocalControlPlane<Rc<RefCell<MemoryStore>>> {
         lease_seed: &[u8; 32],
         enrollment_seed: &[u8; 32],
     ) -> Result<Self, PlaneError> {
+        let store = Rc::new(RefCell::new(MemoryStore::default()));
+        Self::open(store, lease_seed, enrollment_seed)
+    }
+}
+
+impl<S: ControlStore + Clone> LocalControlPlane<S> {
+    /// Share one store across identity, enrollment, and lease issuance.
+    ///
+    /// The two seeds must produce different public keys so an enrollment signature
+    /// cannot be confused with a lease signature.
+    pub fn open(
+        store: S,
+        lease_seed: &[u8; 32],
+        enrollment_seed: &[u8; 32],
+    ) -> Result<Self, PlaneError> {
         let lease_key = SigningKey::from_bytes(lease_seed);
         let enrollment_key = SigningKey::from_bytes(enrollment_seed);
         if lease_key.verifying_key().to_bytes() == enrollment_key.verifying_key().to_bytes() {
             return Err(PlaneError::KeysMustDiffer);
         }
-        let store = Rc::new(RefCell::new(MemoryStore::default()));
         Ok(Self {
-            identity: LocalIdentity::new(Rc::clone(&store)),
-            enrollment: EnrollmentIssuer::new(Rc::clone(&store), enrollment_key),
+            identity: LocalIdentity::new(store.clone()),
+            enrollment: EnrollmentIssuer::new(store.clone(), enrollment_key),
             leases: LeaseIssuer::new(store, lease_key),
         })
     }
@@ -140,6 +154,25 @@ impl<S: ControlStore> LocalControlPlane<S> {
 
     pub fn identity_mut(&mut self) -> &mut LocalIdentity<S> {
         &mut self.identity
+    }
+
+    pub fn has_any_org(&self) -> Result<bool, IdentityError> {
+        self.identity.has_any_org()
+    }
+
+    pub fn live_session(
+        &self,
+        session_id: &SessionId,
+        now: i64,
+    ) -> Result<SessionRecord, IdentityError> {
+        self.identity.live_session(session_id, now)
+    }
+
+    pub fn session_record(
+        &self,
+        session_id: &SessionId,
+    ) -> Result<Option<SessionRecord>, IdentityError> {
+        self.identity.session_record(session_id)
     }
 }
 

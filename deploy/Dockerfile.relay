@@ -1,0 +1,27 @@
+# Metadata-only rendezvous relay.
+# The runtime account name tracks CLI_PREFIX in proto/src/brand.rs.
+# Build where the base images and crates.io are reachable, then docker save
+# the result for the air-gapped site. The runtime stage does not fetch packages.
+
+FROM rust:1.83.0-bookworm AS build
+WORKDIR /src
+COPY Cargo.toml Cargo.lock ./
+COPY proto proto
+COPY agent agent
+COPY relay relay
+COPY server server
+COPY guardian guardian
+RUN cargo build --locked --release -p enki-relay --bin enki-relay
+
+FROM debian:bookworm-slim
+RUN useradd --system --uid 10001 --user-group --create-home --home-dir /var/lib/enki --shell /usr/sbin/nologin enki
+WORKDIR /var/lib/enki
+COPY --from=build --chown=enki:enki /src/target/release/enki-relay /usr/local/bin/enki-relay
+USER enki
+LABEL org.opencontainers.image.title="enki-relay" \
+    org.opencontainers.image.description="Metadata-only rendezvous relay. Public brand is proto/src/brand.rs." \
+    org.opencontainers.image.licenses="Apache-2.0" \
+    org.opencontainers.image.source="TBD" \
+    org.opencontainers.image.vendor="TBD"
+ENTRYPOINT ["enki-relay"]
+CMD ["check"]

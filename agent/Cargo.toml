@@ -1,6 +1,6 @@
 [package]
 name = "enki-agent"
-description = "Fail-closed ENKI device agent: enrollment gate and deterministic lease verification."
+description = "Fail-closed device agent: enrollment gate and deterministic lease verification. Display names live in enki-proto brand metadata."
 version.workspace = true
 edition.workspace = true
 license.workspace = true

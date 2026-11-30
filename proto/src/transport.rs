@@ -267,7 +267,16 @@ impl MutualStream {
 
 /// Bind an ephemeral port on [`LOOPBACK_V4`].
 pub async fn bind_loopback() -> Result<(LoopbackListener, LoopbackAddr), TransportError> {
-    let listener = TcpListener::bind(LoopbackAddr::new(0).socket())
+    bind_loopback_port(0).await
+}
+
+/// Bind `port` on [`LOOPBACK_V4`]. Port `0` asks the kernel for an ephemeral port.
+///
+/// There is no bind function for any other address.
+pub async fn bind_loopback_port(
+    port: u16,
+) -> Result<(LoopbackListener, LoopbackAddr), TransportError> {
+    let listener = TcpListener::bind(LoopbackAddr::new(port).socket())
         .await
         .map_err(io_err)?;
     let bound = listener.local_addr().map_err(io_err)?;

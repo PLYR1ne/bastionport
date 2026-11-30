@@ -4,14 +4,16 @@
 //! be presented as a device enrollment token.
 
 use enki_proto::{
-    AccountId, AuthenticatedSession, Credentials, IdentityError, IdentityProvider, OrgId,
-    OrgResolution, SessionId,
+    encode_hex, AccountId, AuthenticatedSession, Credentials, IdentityError, IdentityProvider,
+    OrgId, OrgResolution, SessionId,
 };
 
 use crate::password::{hash_password, salt_for};
 use crate::store::{AccountRecord, ControlStore, OrgRecord, SessionRecord, StoreError};
 
 const DEFAULT_SESSION_TTL_SECS: i64 = 8 * 60 * 60;
+/// 160 bits from the system CSPRNG. The id is not a counter.
+const SESSION_ENTROPY_BYTES: usize = 20;
 
 pub struct LocalIdentity<S> {
     store: S,
@@ -89,6 +91,35 @@ impl<S: ControlStore> LocalIdentity<S> {
         self.store.insert_account(&record).map_err(map_store)?;
         Ok(account_id)
     }
+
+    pub fn has_any_org(&self) -> Result<bool, IdentityError> {
+        self.store.has_any_org().map_err(map_store)
+    }
+
+    /// A session that is stored, not revoked, and not expired at `now`.
+    pub fn live_session(
+        &self,
+        session_id: &SessionId,
+        now: i64,
+    ) -> Result<SessionRecord, IdentityError> {
+        let Some(record) = self.store.session(session_id).map_err(map_store)? else {
+            return Err(IdentityError::UnknownSession);
+        };
+        if record.revoked {
+            return Err(IdentityError::Revoked);
+        }
+        if now >= record.expires_at {
+            return Err(IdentityError::Expired);
+        }
+        Ok(record)
+    }
+
+    pub fn session_record(
+        &self,
+        session_id: &SessionId,
+    ) -> Result<Option<SessionRecord>, IdentityError> {
+        self.store.session(session_id).map_err(map_store)
+    }
 }
 
 impl<S: ControlStore> IdentityProvider for LocalIdentity<S> {
@@ -108,10 +139,7 @@ impl<S: ControlStore> IdentityProvider for LocalIdentity<S> {
         if hash != account.password_hash {
             return Err(IdentityError::BadCredentials);
         }
-        let next = self.next_id;
-        self.next_id = self.next_id.saturating_add(1);
-        let session_id =
-            SessionId::new(format!("sess-{next:016x}")).map_err(|_| IdentityError::Invalid)?;
+        let session_id = random_session_id()?;
         let issued_at = credentials.now;
         let expires_at = issued_at.saturating_add(self.session_ttl_secs);
         let record = SessionRecord {
@@ -158,6 +186,12 @@ impl<S: ControlStore> IdentityProvider for LocalIdentity<S> {
     fn revoke(&mut self, session_id: &SessionId) -> Result<(), IdentityError> {
         self.store.revoke_session(session_id).map_err(map_store)
     }
+}
+
+fn random_session_id() -> Result<SessionId, IdentityError> {
+    let mut bytes = [0u8; SESSION_ENTROPY_BYTES];
+    getrandom::getrandom(&mut bytes).map_err(|_| IdentityError::Unavailable)?;
+    SessionId::new(format!("sess-{}", encode_hex(&bytes))).map_err(|_| IdentityError::Invalid)
 }
 
 fn normalize_roles(roles: &[&str]) -> Result<Vec<String>, IdentityError> {
