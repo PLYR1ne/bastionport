@@ -83,6 +83,7 @@ pub fn check_repository(root: &Path) -> Result<PolicyReport, CheckError> {
     check_agent_policy(root, &mut findings)?;
     check_bridges(root, &mut findings)?;
     check_adr(root, &mut findings)?;
+    check_depot_ci(root, &mut findings)?;
     check_merge_settings(root, &mut findings)?;
     check_secret_material(root, &mut findings)?;
     check_key_hierarchy(root, &mut findings)?;
@@ -253,14 +254,14 @@ fn check_sources(root: &Path, findings: &mut Vec<Finding>) -> Result<(), CheckEr
 fn check_ci(root: &Path, findings: &mut Vec<Finding>) -> Result<(), CheckError> {
     let mut workflows = Vec::new();
     collect_files(
-        &root.join(".github/workflows"),
+        &root.join(".depot/workflows"),
         &["yml", "yaml"],
         &mut workflows,
     )?;
     if workflows.is_empty() {
         findings.push(Finding::error(
             "ci",
-            ".github/workflows is missing a workflow",
+            ".depot/workflows is missing a workflow",
         ));
         return Ok(());
     }
@@ -289,6 +290,8 @@ fn check_ci(root: &Path, findings: &mut Vec<Finding>) -> Result<(), CheckError> 
         "\n  revert-main:\n",
         "bash scripts/origin-automerge.sh",
         "bash scripts/origin-revert.sh",
+        "runs-on: depot-ubuntu-latest",
+        "image: postgres:16.6-bookworm",
     ] {
         if !combined.contains(needle) {
             findings.push(Finding::error(
@@ -321,6 +324,9 @@ fn check_ci(root: &Path, findings: &mut Vec<Finding>) -> Result<(), CheckError> 
         "governance/verdicts/pr-",
         "enki-automerge-revert:",
         "/merge",
+        "\"alg\":\"EdDSA\"",
+        "ED25519",
+        "aud\":\"origin-apps\"",
     ] {
         if !script_text.contains(needle) {
             findings.push(Finding::error(
@@ -328,6 +334,12 @@ fn check_ci(root: &Path, findings: &mut Vec<Finding>) -> Result<(), CheckError> 
                 format!("automerge scripts are missing `{needle}`"),
             ));
         }
+    }
+    if script_text.contains("RS256") || script_text.contains("sha256 -sign") {
+        findings.push(Finding::error(
+            "ci",
+            "automerge scripts must sign the Origin App JWT with Ed25519 (EdDSA), not RS256",
+        ));
     }
     if script_text.contains("/auto_merge") {
         findings.push(Finding::error(
@@ -492,6 +504,36 @@ fn check_adr(root: &Path, findings: &mut Vec<Finding>) -> Result<(), CheckError>
     Ok(())
 }
 
+fn check_depot_ci(root: &Path, findings: &mut Vec<Finding>) -> Result<(), CheckError> {
+    let path = root.join("docs/ci/depot.md");
+    let Some(text) = read_optional(&path)? else {
+        findings.push(Finding::error("ci", "docs/ci/depot.md is missing"));
+        return Ok(());
+    };
+    for needle in [
+        "app_01m8njn8ehebb884mdb3qb042d",
+        "i_01m8njp8tne9wrsx39vbeq7zh6",
+        "ORIGIN_APP_PRIVATE_KEY",
+        "ORIGIN_APP_ID",
+        "ORIGIN_INSTALLATION_ID",
+        "When no rule matches",
+        "Deny",
+        "api.cursor.com",
+        "origin.cursor.com",
+        "postgres:16.6-bookworm",
+        "depot-ubuntu-latest",
+        ".depot/workflows/ci.yml",
+    ] {
+        if !text.contains(needle) {
+            findings.push(Finding::error(
+                "ci",
+                format!("docs/ci/depot.md is missing `{needle}`"),
+            ));
+        }
+    }
+    Ok(())
+}
+
 fn check_merge_settings(root: &Path, findings: &mut Vec<Finding>) -> Result<(), CheckError> {
     let path = root.join("governance/merge-settings.json");
     let Some(text) = read_optional(&path)? else {
@@ -521,6 +563,7 @@ fn check_secret_material(root: &Path, findings: &mut Vec<Finding>) -> Result<(),
     for member in EXPECTED_MEMBERS {
         collect_files(&root.join(member), &["rs", "toml"], &mut files)?;
     }
+    collect_files(&root.join(".depot"), &["yml", "yaml"], &mut files)?;
     collect_files(&root.join(".github"), &["yml", "yaml"], &mut files)?;
     collect_files(&root.join("scripts"), &["sh"], &mut files)?;
     collect_files(&root.join("governance"), &["json"], &mut files)?;

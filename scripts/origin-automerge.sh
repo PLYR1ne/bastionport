@@ -187,6 +187,8 @@ if [[ "$decision" != "merge" ]]; then
   exit 0
 fi
 method=$(printf '%s\n' "$output" | sed -n 's/^merge_method: //p' | head -n 1)
+# The read token may have aged while Cargo compiled. Mint a fresh five-minute token for the merge.
+token="$(origin_mint_token)"
 payload=$(jq -n --arg sha "$head_sha" --arg method "$method" '{expectedHeadSha:$sha, mergeMethod:$method}')
 response=$(mktemp)
 code=$(curl -sS -o "$response" -w '%{http_code}' -X POST -H "Authorization: Bearer ${token}" -H 'Content-Type: application/json' --data "$payload" "https://api.cursor.com/v1/origin/repos/${owner}/${repo}/pulls/${pr_number}/merge")
