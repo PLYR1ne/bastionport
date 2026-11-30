@@ -1,9 +1,9 @@
 //! In-process control-plane commands for the loopback listener.
 //!
 //! Mutual TLS authenticates the socket. It does not authenticate an operator.
-//! `create-account`, `enroll`, `lease`, and `revoke` require a live `admin`
-//! session from [`IdentityProvider::authenticate`]. A member session is
-//! [`Forbidden`](self::FORBIDDEN). `create-org` is the one-time bootstrap and
+//! `create-account`, `enroll`, `lease`, `revoke`, and `revoke-leases` require a
+//! live `admin` session from [`IdentityProvider::authenticate`]. A member
+//! session is [`Forbidden`](self::FORBIDDEN). `create-org` is the one-time bootstrap and
 //! writes the org and the first admin in one transaction. A later call returns
 //! [`SetupClosed`](self::SETUP_CLOSED). A failed bootstrap leaves no org.
 //! Lease issuance and session lifetime use the server clock. A client `now`
@@ -54,6 +54,7 @@ pub fn apply_control_request<S: ControlStore>(
         "authenticate" => authenticate(plane, &fields, now),
         "resolve-org" => resolve_org(plane, &fields, now),
         "revoke" => revoke(plane, &fields, now),
+        "revoke-leases" => revoke_leases(plane, &fields, now),
         "enroll" => enroll(plane, &fields, now),
         "lease" => lease(plane, &fields, now),
         other => Err(format!("unknown op {other}")),
@@ -194,6 +195,30 @@ fn revoke<S: ControlStore>(
     }
     IdentityProvider::revoke(plane, &target).map_err(|error| error.to_string())?;
     Ok(format!("ok\nrevoked: {target}\n"))
+}
+
+fn revoke_leases<S: ControlStore>(
+    plane: &mut LocalControlPlane<S>,
+    fields: &BTreeMap<String, String>,
+    now: i64,
+) -> Result<String, String> {
+    let org_id = org(fields)?;
+    require_operator(plane, fields, now, &org_id)?;
+    let device_id =
+        DeviceId::new(required(fields, "device")?).map_err(|error| error.to_string())?;
+    let through = parse_u64(required(fields, "through")?, "through")?;
+    let signed = plane
+        .revoke_leases_through(&org_id, &device_id, through)
+        .map_err(|error| error.to_string())?;
+    Ok(format!(
+        "\
+ok
+device_id: {device_id}
+through: {through}
+signature: {signature}
+",
+        signature = encode_hex(&signed.signature),
+    ))
 }
 
 fn enroll<S: ControlStore>(
@@ -429,6 +454,7 @@ mod tests {
             "op: enroll\norg: acme\ndevice: device-1\ndevice_public_key: 0606060606060606060606060606060606060606060606060606060606060606\nttl_secs: 60\ngeneration: 1\n",
             "op: lease\norg: acme\ndevice: device-1\ntier: T1\nscope: screen\nttl_secs: 60\ngeneration: 1\n",
             "op: revoke\nsession: sess-0000000000000001\n",
+            "op: revoke-leases\norg: acme\ndevice: device-1\nthrough: 1\n",
         ] {
             let error = apply_control_request(&mut plane, body).unwrap_err();
             assert_eq!(error, UNAUTHENTICATED, "{body}");
@@ -538,14 +564,31 @@ mod tests {
             format!("op: enroll\noperator: {member}\norg: acme\ndevice: device-1\ndevice_public_key: {device_key}\nttl_secs: 60\ngeneration: 1\n"),
             format!("op: create-account\noperator: {member}\norg: acme\nusername: ivy\npassword: third secret\n"),
             format!("op: revoke\noperator: {member}\nsession: {admin}\n"),
+            format!("op: revoke-leases\noperator: {member}\norg: acme\ndevice: device-1\nthrough: 1\n"),
         ] {
             let error = apply_control_request(&mut plane, &body).unwrap_err();
             assert_eq!(error, FORBIDDEN, "{body}");
         }
+        let raised = apply_control_request(
+            &mut plane,
+            &format!(
+                "op: revoke-leases\noperator: {admin}\norg: acme\ndevice: device-1\nthrough: 2\n"
+            ),
+        )
+        .unwrap();
+        assert_eq!(line(&raised, "through"), "2");
+        let under_floor = apply_control_request(
+            &mut plane,
+            &format!(
+                "op: lease\noperator: {admin}\norg: acme\ndevice: device-1\ntier: T3\nscope: screen,input\nttl_secs: 60\ngeneration: 2\n"
+            ),
+        )
+        .unwrap_err();
+        assert!(under_floor.contains("revocation floor"), "{under_floor}");
         let minted = apply_control_request(
             &mut plane,
             &format!(
-                "op: lease\noperator: {admin}\norg: acme\ndevice: device-1\ntier: T3\nscope: screen,input\nttl_secs: 60\ngeneration: 1\n"
+                "op: lease\noperator: {admin}\norg: acme\ndevice: device-1\ntier: T3\nscope: screen,input\nttl_secs: 60\ngeneration: 3\n"
             ),
         )
         .unwrap();

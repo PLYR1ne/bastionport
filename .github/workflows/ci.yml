@@ -62,7 +62,15 @@ jobs:
       - name: Restart persistence
         env:
           ENKI_POSTGRES_DSN: host=127.0.0.1 port=5432 user=enki password=enki-ci dbname=enki
-        run: cargo test -p enki-server --test postgres_restart -- --nocapture
+        run: |
+          case "${ENKI_POSTGRES_DSN}" in
+            *host=127.0.0.1*) ;;
+            *)
+              echo "postgres-restart requires ENKI_POSTGRES_DSN with host=127.0.0.1" >&2
+              exit 1
+              ;;
+          esac
+          cargo test -p enki-server --test postgres_restart -- --nocapture --exact serve_restart_persists_org_audit_and_revocation_floor
 
   supply-chain:
     if: startsWith(github.ref, 'refs/tags/v')

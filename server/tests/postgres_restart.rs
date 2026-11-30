@@ -1,7 +1,9 @@
 //! Loopback Postgres restart persistence.
 //!
-//! The live path runs when `ENKI_POSTGRES_DSN` names `127.0.0.1`. CI sets that
-//! variable after applying migrations `0001` through `0003`. Without the
+//! The live path runs when `ENKI_POSTGRES_DSN` names `127.0.0.1`. The
+//! `postgres-restart` CI job sets that variable after applying migrations
+//! `0001` through `0003` and runs
+//! `serve_restart_persists_org_audit_and_revocation_floor`. Without the
 //! variable the test only checks the append-only migration text, so a default
 //! `cargo test` does not open a socket.
 
@@ -16,9 +18,7 @@ use enki_proto::{
     encode_hex, CertifiedIdentity, ClientStream, DeviceId, FrameKind, LoopbackAddr, OpaquePayload,
     OrgId, RendezvousId, RoutingMetadata, ServerPin, WireFrame,
 };
-use enki_server::{
-    AccountRecord, ControlStore, LocalControlPlane, OrgRecord, PostgresStore, StoreError,
-};
+use enki_server::{AccountRecord, ControlStore, OrgRecord, PostgresStore, StoreError};
 use rcgen::{CertificateParams, KeyPair};
 
 const ORG: &str = "acme";
@@ -26,7 +26,7 @@ const DEVICE: &str = "device-1";
 const FLOOR: u64 = 4;
 
 #[test]
-fn loopback_postgres_restart_persistence() {
+fn serve_restart_persists_org_audit_and_revocation_floor() {
     let sql = enki_server::AUDIT_MIGRATION_SQL.to_ascii_lowercase();
     assert!(sql.contains("before update or delete"));
     assert!(sql.contains("before truncate"));
@@ -54,17 +54,34 @@ fn live(dsn: &str) -> Result<(), String> {
     fs::create_dir_all(&dir).map_err(|error| error.to_string())?;
     let material = write_material(&dir)?;
     let mut server = ServerProc::spawn(dsn, &material, 0)?;
-    let created = runtime
-        .block_on(exchange(server.port, &material, create_org_body()))
-        .map_err(|error| format!("{error}\n{}", server.stderr()))?;
+    let created = expect_ack(
+        runtime
+            .block_on(exchange(server.port, &material, create_org_body()))
+            .map_err(|error| format!("{error}\n{}", server.stderr()))?,
+    )?;
     if !created.contains("org_id: acme") {
         return Err(format!("create-org failed: {created}"));
     }
-    let session = runtime
-        .block_on(exchange(server.port, &material, authenticate_body()))
-        .map_err(|error| format!("{error}\n{}", server.stderr()))?;
+    let session = expect_ack(
+        runtime
+            .block_on(exchange(server.port, &material, authenticate_body()))
+            .map_err(|error| format!("{error}\n{}", server.stderr()))?,
+    )?;
     let session_id = field(&session, "session_id")?;
-    raise_floor(dsn, &material)?;
+    let raised = expect_ack(
+        runtime
+            .block_on(exchange(
+                server.port,
+                &material,
+                format!(
+                    "op: revoke-leases\noperator: {session_id}\norg: {ORG}\ndevice: {DEVICE}\nthrough: {FLOOR}\n"
+                ),
+            ))
+            .map_err(|error| format!("{error}\n{}", server.stderr()))?,
+    )?;
+    if field(&raised, "through")? != FLOOR.to_string() {
+        return Err(format!("revoke-leases did not store the floor: {raised}"));
+    }
     let before = runtime.block_on(audit_count(dsn, ORG))?;
     if before <= baseline {
         return Err(format!(
@@ -73,17 +90,55 @@ fn live(dsn: &str) -> Result<(), String> {
     }
     server.stop()?;
     let mut restarted = ServerProc::spawn(dsn, &material, 0)?;
-    let resolved = runtime
-        .block_on(exchange(
-            restarted.port,
-            &material,
-            format!("op: resolve-org\noperator: {session_id}\n"),
-        ))
-        .map_err(|error| format!("{error}\n{}", restarted.stderr()))?;
+    let resolved = expect_ack(
+        runtime
+            .block_on(exchange(
+                restarted.port,
+                &material,
+                format!("op: resolve-org\noperator: {session_id}\n"),
+            ))
+            .map_err(|error| format!("{error}\n{}", restarted.stderr()))?,
+    )?;
     if !resolved.contains("roles: admin") || !resolved.contains("username: ada") {
         return Err(format!("session did not survive restart: {resolved}"));
     }
-    let floor = read_floor(dsn)?;
+    let denied = runtime
+        .block_on(exchange(
+            restarted.port,
+            &material,
+            format!(
+                "op: lease\noperator: {session_id}\norg: {ORG}\ndevice: {DEVICE}\ntier: T3\nscope: screen,input\nttl_secs: 60\ngeneration: {FLOOR}\n"
+            ),
+        ))
+        .map_err(|error| format!("{error}\n{}", restarted.stderr()))?;
+    let Reply::Denied(denied_body) = denied else {
+        return Err(format!(
+            "restarted server accepted a lease at the revocation floor: {denied:?}"
+        ));
+    };
+    if !denied_body.contains("revocation floor") {
+        return Err(format!(
+            "restarted server did not cite the revocation floor: {denied_body}"
+        ));
+    }
+    let issued = expect_ack(
+        runtime
+            .block_on(exchange(
+                restarted.port,
+                &material,
+                format!(
+                    "op: lease\noperator: {session_id}\norg: {ORG}\ndevice: {DEVICE}\ntier: T3\nscope: screen,input\nttl_secs: 60\ngeneration: {}\n",
+                    FLOOR + 1
+                ),
+            ))
+            .map_err(|error| format!("{error}\n{}", restarted.stderr()))?,
+    )?;
+    if !issued.contains("tier: T3") {
+        return Err(format!(
+            "restarted server refused a lease above the floor: {issued}"
+        ));
+    }
+    let floor = runtime.block_on(stored_floor(dsn))?;
     if floor != Some(FLOOR) {
         return Err(format!(
             "revocation floor did not survive restart: {floor:?}"
@@ -168,8 +223,6 @@ struct Material {
     enrollment_seed: PathBuf,
     client: CertifiedIdentity,
     server_pin: ServerPin,
-    lease: [u8; 32],
-    enrollment: [u8; 32],
 }
 
 fn write_material(dir: &std::path::Path) -> Result<Material, String> {
@@ -200,8 +253,6 @@ fn write_material(dir: &std::path::Path) -> Result<Material, String> {
         enrollment_seed,
         client: client.identity,
         server_pin,
-        lease,
-        enrollment,
     })
 }
 
@@ -383,11 +434,24 @@ fn routing() -> RoutingMetadata {
     }
 }
 
-async fn exchange(port: u16, material: &Material, body: String) -> Result<String, String> {
+#[derive(Debug)]
+enum Reply {
+    Ack(String),
+    Denied(String),
+}
+
+fn expect_ack(reply: Reply) -> Result<String, String> {
+    match reply {
+        Reply::Ack(body) => Ok(body),
+        Reply::Denied(body) => Err(format!("command was denied: {body}")),
+    }
+}
+
+async fn exchange(port: u16, material: &Material, body: String) -> Result<Reply, String> {
     let mut last = String::from("no attempt");
     for _ in 0..20 {
         match exchange_once(port, material, &body).await {
-            Ok(text) => return Ok(text),
+            Ok(reply) => return Ok(reply),
             Err(error) => {
                 last = error;
                 tokio::time::sleep(Duration::from_millis(50)).await;
@@ -397,7 +461,7 @@ async fn exchange(port: u16, material: &Material, body: String) -> Result<String
     Err(last)
 }
 
-async fn exchange_once(port: u16, material: &Material, body: &str) -> Result<String, String> {
+async fn exchange_once(port: u16, material: &Material, body: &str) -> Result<Reply, String> {
     let mut stream = ClientStream::connect(
         LoopbackAddr::new(port),
         &material.client,
@@ -420,36 +484,11 @@ async fn exchange_once(port: u16, material: &Material, body: &str) -> Result<Str
         .map_err(|error| error.to_string())?;
     let text = String::from_utf8(reply.payload.control_plane_bytes().to_vec())
         .map_err(|error| error.to_string())?;
-    if reply.kind != FrameKind::Ack {
-        return Err(text);
+    if reply.kind == FrameKind::Ack {
+        Ok(Reply::Ack(text))
+    } else {
+        Ok(Reply::Denied(text))
     }
-    Ok(text)
-}
-
-fn raise_floor(dsn: &str, material: &Material) -> Result<(), String> {
-    let store = PostgresStore::connect(dsn).map_err(|error| error.to_string())?;
-    let shared = Arc::new(Mutex::new(store));
-    let mut plane =
-        LocalControlPlane::open(Arc::clone(&shared), &material.lease, &material.enrollment)
-            .map_err(|error| error.to_string())?;
-    let org = OrgId::new(ORG).map_err(|error| error.to_string())?;
-    let device = DeviceId::new(DEVICE).map_err(|error| error.to_string())?;
-    plane
-        .revoke_leases_through(&org, &device, FLOOR)
-        .map_err(|error| error.to_string())?;
-    let stored = ControlStore::revocation_floor(&shared, &org, &device)
-        .map_err(|error| error.to_string())?;
-    if stored != Some(FLOOR) {
-        return Err(format!("floor was not stored: {stored:?}"));
-    }
-    Ok(())
-}
-
-fn read_floor(dsn: &str) -> Result<Option<u64>, String> {
-    let store = PostgresStore::connect(dsn).map_err(|error| error.to_string())?;
-    let org = OrgId::new(ORG).map_err(|error| error.to_string())?;
-    let device = DeviceId::new(DEVICE).map_err(|error| error.to_string())?;
-    ControlStore::revocation_floor(&store, &org, &device).map_err(|error| error.to_string())
 }
 
 async fn connect(dsn: &str) -> Result<tokio_postgres::Client, String> {
@@ -520,6 +559,26 @@ async fn audit_count(dsn: &str, org_id: &str) -> Result<i64, String> {
         .await
         .map_err(|error| error.to_string())?;
     row.try_get(0).map_err(|error| error.to_string())
+}
+
+async fn stored_floor(dsn: &str) -> Result<Option<u64>, String> {
+    let client = connect(dsn).await?;
+    let row = client
+        .query_opt(
+            "SELECT through_generation FROM revocation_floors WHERE org_id = $1 AND device_id = $2",
+            &[&ORG, &DEVICE],
+        )
+        .await
+        .map_err(|error| error.to_string())?;
+    match row {
+        Some(row) => {
+            let value: i64 = row.try_get(0).map_err(|error| error.to_string())?;
+            u64::try_from(value)
+                .map(Some)
+                .map_err(|error| error.to_string())
+        }
+        None => Ok(None),
+    }
 }
 
 async fn org_name(dsn: &str) -> Result<Option<String>, String> {

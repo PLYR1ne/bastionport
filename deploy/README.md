@@ -101,9 +101,9 @@ On the mutual-TLS channel, the control plane accepts short text commands in the 
 
 1. `create-org` once, with `org`, `display_name`, `username`, and `password`. The org and the first admin are written in one transaction. If that write fails, no org remains and bootstrap can be retried. A later `create-org` returns `SetupClosed`.
 2. `authenticate` with the admin username and password. This returns a random session id. It does not return an enrollment token.
-3. `create-account`, `enroll`, `lease`, and `revoke` include `operator` set to a live admin session id. A missing session returns `Unauthenticated`. A member session returns `Forbidden`.
+3. `create-account`, `enroll`, `lease`, `revoke`, and `revoke-leases` include `operator` set to a live admin session id. A missing session returns `Unauthenticated`. A member session returns `Forbidden`.
 4. `enroll` also carries `org`, `device`, `device_public_key` (hex, 32 bytes), `ttl_secs`, and `generation`. The token is bound to that device key.
-5. `lease` also carries `org`, `device`, `tier`, `scope`, `ttl_secs`, and `generation`.
+5. `lease` also carries `org`, `device`, `tier`, `scope`, `ttl_secs`, and `generation`. `revoke-leases` carries `org`, `device`, and `through`. A later lease whose generation is at or below that floor is refused, including after `enki-server serve` restarts against the same Postgres database.
 
 The device agent starts in enrollment-only mode. Screen and input stay unreachable until `enki-agent` holds a verified org-bound token and a lease the local verifier accepts. Check a lease file offline with:
 
