@@ -1,0 +1,157 @@
+# OIDC bridges for ENKI (ADR-001).
+#
+# Schema: enki.bridges/v1
+# The sovereign identity root is the in-binary, Postgres-backed local
+# IdentityProvider (authenticate, resolve_org, revoke). This file does not
+# configure that issuer and does not configure device enrollment.
+#
+# A bridge asserts identity only. It is never the system of record.
+# The control plane owns accounts, roles, and org membership.
+# Device enrollment is a separate org-bound token tied to the device key
+# and never routes through a bridge.
+#
+# Every bridge ships disabled. A bridge is in effect only when all of the
+# following are true:
+#   1. file_enabled is true
+#   2. that bridge's enabled is true
+#   3. every exit criterion on that bridge has status "met"
+# Setting either flag true while a criterion is "unmet" is a configuration
+# error. Leave both false until offline device enrollment works end to end.
+#
+# Secrets are never committed. client_id and client_secret_ref stay null
+# until an operator supplies them out of band.
+
+schema: enki.bridges/v1
+
+sovereign:
+  provider: local-postgres
+  implementation: IdentityProvider
+  methods:
+    - authenticate
+    - resolve_org
+    - revoke
+  system_of_record: true
+  bootstrap_only_implementation: true
+
+enrollment:
+  mechanism: org-bound-device-token
+  bound_to: device-key
+  routed_through_bridge: false
+  routed_through_identity_provider: false
+
+# Global gate. Remains false until offline enrollment is demonstrated.
+file_enabled: false
+
+bridges:
+  - id: google
+    display_name: Google
+    protocol: oidc
+    enabled: false
+    issuer: https://accounts.google.com
+    client_id: null
+    client_secret_ref: null
+    scopes:
+      - openid
+      - email
+      - profile
+    claims:
+      subject: sub
+      email: email
+    role: assert-identity-only
+    system_of_record: false
+    owns: []
+    exit_criteria:
+      - id: offline-enrollment-e2e
+        status: unmet
+        statement: >
+          A device completes org-bound enrollment, with the token tied to
+          the device key, while this bridge is unreachable. Screen and
+          input stay unreachable until that binding exists.
+      - id: not-system-of-record
+        status: unmet
+        statement: >
+          Accounts, roles, and org membership remain owned by the local
+          control plane. Disabling this bridge does not delete or lock
+          those local records.
+      - id: enrollment-not-via-bridge
+        status: unmet
+        statement: >
+          A successful assertion from this bridge cannot mint an
+          org-bound device enrollment token.
+
+  - id: entra
+    display_name: Microsoft Entra
+    protocol: oidc
+    enabled: false
+    # Tenant issuer, for example
+    # https://login.microsoftonline.com/{tenant}/v2.0
+    issuer: null
+    tenant: null
+    client_id: null
+    client_secret_ref: null
+    scopes:
+      - openid
+      - email
+      - profile
+    claims:
+      subject: sub
+      email: email
+    role: assert-identity-only
+    system_of_record: false
+    owns: []
+    exit_criteria:
+      - id: offline-enrollment-e2e
+        status: unmet
+        statement: >
+          A device completes org-bound enrollment, with the token tied to
+          the device key, while this bridge is unreachable. Screen and
+          input stay unreachable until that binding exists.
+      - id: not-system-of-record
+        status: unmet
+        statement: >
+          Accounts, roles, and org membership remain owned by the local
+          control plane. Disabling this bridge does not delete or lock
+          those local records.
+      - id: enrollment-not-via-bridge
+        status: unmet
+        statement: >
+          A successful assertion from this bridge cannot mint an
+          org-bound device enrollment token.
+
+  - id: keycloak
+    display_name: Keycloak
+    protocol: oidc
+    enabled: false
+    # Self-hosted realm issuer. Keycloak is a bridge, not the air-gap root.
+    issuer: null
+    realm: null
+    client_id: null
+    client_secret_ref: null
+    scopes:
+      - openid
+      - email
+      - profile
+    claims:
+      subject: sub
+      email: email
+    role: assert-identity-only
+    system_of_record: false
+    owns: []
+    exit_criteria:
+      - id: offline-enrollment-e2e
+        status: unmet
+        statement: >
+          A device completes org-bound enrollment, with the token tied to
+          the device key, while this bridge is unreachable. Screen and
+          input stay unreachable until that binding exists.
+      - id: not-system-of-record
+        status: unmet
+        statement: >
+          Accounts, roles, and org membership remain owned by the local
+          control plane. Disabling this bridge does not delete or lock
+          those local records.
+      - id: enrollment-not-via-bridge
+        status: unmet
+        statement: >
+          A successful assertion from this bridge cannot mint an
+          org-bound device enrollment token.
