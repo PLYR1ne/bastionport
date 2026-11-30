@@ -50,17 +50,17 @@ The job mints that token inside the run. The owner configures three values and n
 
 | Name | Kind | Purpose |
 | --- | --- | --- |
-| `ORIGIN_APP_PRIVATE_KEY` | Actions secret | PKCS#8 PEM of the Origin App signing key. This is the secret. |
-| `ORIGIN_APP_ID` | Actions variable | App id, used as the JWT `iss` and `kid`. |
-| `ORIGIN_INSTALLATION_ID` | Actions variable | Installation id that mints the short-lived token. |
+| `ORIGIN_APP_PRIVATE_KEY` | Depot secret | Ed25519 PKCS#8 PEM. The JWT uses `alg` `EdDSA`. This is the secret. |
+| `ORIGIN_APP_ID` | Depot variable | App id, used as the JWT `iss` and `kid`. |
+| `ORIGIN_INSTALLATION_ID` | Depot variable | Installation id that mints the short-lived token. |
 
-The installation must be limited to `chadwick-code/enki-private` and must grant `repository:checks:read`, `repository:contents:read`, `repository:contents:write`, `repository:pull_requests:read`, and `repository:pull_requests:write`. The job requests those scopes and no others. The minted token starts with the installation prefix, expires within 15 minutes, and is masked in the log. If the secret or either variable is unset, the automerge job waits and exits 0 so the absence of the credential does not turn the required jobs red. A merge call that Origin rejects exits non-zero.
+The installation must be limited to `chadwick-code/enki-private` and must grant `repository:checks:read`, `repository:contents:read`, `repository:contents:write`, `repository:pull_requests:read`, and `repository:pull_requests:write`. The job requests those scopes and no others. The app JWT is Ed25519 (`alg` `EdDSA`, `aud` `origin-apps`) and expires about five minutes after `iat`. The minted token starts with the installation prefix, never outlives that JWT, and is masked in the log. If the secret or either variable is unset, the automerge job waits and exits 0 so the absence of the credential does not turn the required jobs red. A merge call that Origin rejects exits non-zero. The Depot values are in [docs/ci/depot.md](../ci/depot.md).
 
 Origin rulesets that still require a human approval will reject the merge call with `FailedPrecondition`. The owner removes that human-approval rule. The council record and the CI jobs are the review control. A ruleset bypass is not requested.
 
-This repository is an Origin repository with no GitHub mirror (`mirrorStatus: no-mirror`). The workflow lives in `.github/workflows/ci.yml` because that is the CI system the repository already uses, with actions pinned by commit SHA. Origin does not execute that file by itself. A GitHub Actions runner, or another runner that executes the same workflow, has to be attached before unattended merges start. Until then the gate evaluator still runs in `guardian gates` and the shell entrypoints `scripts/origin-automerge.sh` and `scripts/origin-revert.sh`.
+This repository is an Origin repository with no GitHub mirror (`mirrorStatus: no-mirror`). Depot CI runs `.depot/workflows/ci.yml` when the Depot app is installed on the repository. Actions stay pinned by commit SHA. Jobs run on `depot-ubuntu-latest`. The `postgres-restart` job uses the service image `postgres:16.6-bookworm` and does not install packages with a network package manager. Until Depot is attached, the gate evaluator still runs in `guardian gates` and the shell entrypoints `scripts/origin-automerge.sh` and `scripts/origin-revert.sh`.
 
-CI egress from those scripts is an allowlist: `api.cursor.com` for the Origin API and `origin.cursor.com` for the revert push. SHA-pinned actions, the locked Cargo fetch, and the version-pinned `postgres:16.6-bookworm` image are the allowed dependency fetches. `apt-get`, unpinned package installs, and any other host are failures.
+CI egress from those scripts is an allowlist: `api.cursor.com` for the Origin API and `origin.cursor.com` for the revert push. SHA-pinned actions, the locked Cargo fetch, and the version-pinned `postgres:16.6-bookworm` image are the allowed dependency fetches. Ungated package installs and any other host are failures. Depot enforces the same boundary with a default-deny network profile, documented in [docs/ci/depot.md](../ci/depot.md).
 
 ### E12 replacement: production connectivity through the policy engine
 
@@ -127,5 +127,5 @@ The compensating controls are:
 ## Consequences
 
 - ADR-001's E8 and E12 notes point here. The rest of ADR-001 stands, including E4 and E10.
-- This pull request itself cannot satisfy the new gates: the workflow is not yet running on main, the Origin App secret is not configured, and this head has no two non-author council verdicts. It needs a one-time human merge to bootstrap. Later pull requests merge without that click once the secret, the variables, a runner for `.github/workflows/ci.yml`, and a ruleset without a human-approval requirement are in place.
+- A pull request cannot automerge until Depot is running `.depot/workflows/ci.yml`, the Depot secret and variables are set, and the head has two non-author council verdicts. Until then it needs a one-time human merge. A ruleset that still requires a human approval must be removed.
 - Production code that dials a non-loopback address or opens a real device fails `guardian audit` until it lives in a policy-engine file that names the controls. The current crates stay on loopback and headless backends.

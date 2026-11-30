@@ -1,3 +1,9 @@
+# Depot CI workflow for an Origin-hosted repository.
+# `depot ci migrate --forge=origin` copies `.github/workflows/` to `.depot/workflows/`
+# and rewrites standard runner labels to Depot sandboxes. This file is that result.
+# The GitHub Actions copy is not kept: this repository has no GitHub mirror, and a
+# second copy would let automerge run twice.
+
 name: ci
 
 on:
@@ -9,7 +15,8 @@ permissions:
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    # depot ci migrate: ubuntu-latest -> depot-ubuntu-latest
+    runs-on: depot-ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
@@ -21,7 +28,8 @@ jobs:
         run: cargo test --workspace
 
   clippy:
-    runs-on: ubuntu-latest
+    # depot ci migrate: ubuntu-latest -> depot-ubuntu-latest
+    runs-on: depot-ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
@@ -34,7 +42,8 @@ jobs:
         run: cargo clippy --workspace --all-targets -- -D warnings
 
   guardian:
-    runs-on: ubuntu-latest
+    # depot ci migrate: ubuntu-latest -> depot-ubuntu-latest
+    runs-on: depot-ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
@@ -46,7 +55,8 @@ jobs:
         run: cargo run -p guardian -- audit
 
   smoke-airgap:
-    runs-on: ubuntu-latest
+    # depot ci migrate: ubuntu-latest -> depot-ubuntu-latest
+    runs-on: depot-ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
@@ -54,9 +64,11 @@ jobs:
         run: bash deploy/smoke-airgap.sh
 
   postgres-restart:
-    runs-on: ubuntu-latest
+    # depot ci migrate: ubuntu-latest -> depot-ubuntu-latest
+    runs-on: depot-ubuntu-latest
     services:
       postgres:
+        # Version-pinned service image. The test applies migrations over loopback.
         image: postgres:16.6-bookworm
         env:
           POSTGRES_USER: enki
@@ -90,7 +102,8 @@ jobs:
           cargo test -p enki-server --test postgres_restart -- --nocapture --exact serve_restart_persists_org_audit_and_revocation_floor
 
   provenance:
-    runs-on: ubuntu-latest
+    # depot ci migrate: ubuntu-latest -> depot-ubuntu-latest
+    runs-on: depot-ubuntu-latest
     permissions:
       id-token: write
       contents: read
@@ -169,7 +182,8 @@ jobs:
   automerge:
     needs: [test, clippy, guardian, postgres-restart, smoke-airgap, provenance]
     if: github.event_name == 'pull_request' && github.event.pull_request.draft == false
-    runs-on: ubuntu-latest
+    # depot ci migrate: ubuntu-latest -> depot-ubuntu-latest
+    runs-on: depot-ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
@@ -195,7 +209,8 @@ jobs:
   revert-main:
     needs: [test, clippy, guardian, postgres-restart, smoke-airgap, provenance]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main' && failure()
-    runs-on: ubuntu-latest
+    # depot ci migrate: ubuntu-latest -> depot-ubuntu-latest
+    runs-on: depot-ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2

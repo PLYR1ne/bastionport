@@ -1,6 +1,6 @@
 # Verify a release offline
 
-The `supply-chain` job in [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml) runs only on tags named `v*`. It builds `enki-server` twice from the locked tree, requires the two binaries to be byte-identical, and writes `enki-server.sha256`. It then attests SLSA build provenance, writes an SPDX SBOM, and attests that SBOM with keyless cosign. The job uploads those files as the `enki-server-release` artifact.
+The `provenance` job in [`.depot/workflows/ci.yml`](../../.depot/workflows/ci.yml) builds `enki-server` twice from the locked tree, requires the two binaries to be byte-identical, and writes `enki-server.sha256`. It then attests SLSA build provenance, writes an SPDX SBOM, and attests that SBOM with keyless cosign. On a tag named `v*` it uploads those files as the `enki-server-release` artifact.
 
 The job refuses to run when `COSIGN_KEY` or `COSIGN_PASSWORD` is set. It has no signing key. Provenance and the SBOM attestation are keyless Sigstore statements from GitHub Actions OIDC. They are not an agent trust root. The agent does not treat them as a TUF update. TUF keys stay with the holders in [the key ceremony](../security/key-ceremony-runbook.md).
 
@@ -19,7 +19,9 @@ Carry the artifact set to the air-gapped host. Verification on that host does no
 | `enki-server.att` | Cosign attestation signature over the binary, with the SBOM as the predicate. |
 | SLSA bundle | Sigstore bundle from `actions/attest-build-provenance` (`steps.slsa.outputs.bundle-path`). Predicate type `https://slsa.dev/provenance/v1`. |
 
-The workflow identity is the `ci.yml` workflow on the tag:
+Depot CI on this Origin repository runs [`.depot/workflows/ci.yml`](../../.depot/workflows/ci.yml). It does not mint a GitHub Actions OIDC certificate. The SHA-256 check below always applies. The certificate identity commands apply only when `enki-server.pem` was issued by `https://token.actions.githubusercontent.com` for this workflow URL:
+
+The GitHub Actions workflow identity, when that issuer is present, is the `ci.yml` workflow on the tag:
 
 ```text
 https://github.com/OWNER/REPO/.github/workflows/ci.yml@refs/tags/vX.Y.Z
