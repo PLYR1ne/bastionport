@@ -174,6 +174,10 @@ impl ControlStore for MemoryStore {
     fn lease_by_id(&self, lease_id: &LeaseId) -> Result<Option<LeaseRecord>, StoreError> {
         Ok(self.leases.get(lease_id).cloned())
     }
+
+    fn has_any_org(&self) -> Result<bool, StoreError> {
+        Ok(!self.orgs.is_empty())
+    }
 }
 
 impl<S> ControlStore for Rc<RefCell<S>>
@@ -240,5 +244,9 @@ where
 
     fn lease_by_id(&self, lease_id: &LeaseId) -> Result<Option<LeaseRecord>, StoreError> {
         self.borrow().lease_by_id(lease_id)
+    }
+
+    fn has_any_org(&self) -> Result<bool, StoreError> {
+        self.borrow().has_any_org()
     }
 }

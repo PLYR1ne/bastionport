@@ -66,7 +66,8 @@ fn main() -> ExitCode {
             ExitCode::from(2)
         }
         None => {
-            eprintln!("usage: enki-relay --help");
+            let command = BRAND.command_name("relay");
+            eprintln!("usage: {command} --help");
             ExitCode::from(2)
         }
     }
@@ -137,6 +138,7 @@ fn unix_now() -> i64 {
 
 fn help_text() -> String {
     let banner = BRAND.version_banner("relay", env!("CARGO_PKG_VERSION"));
+    let command = BRAND.command_name("relay");
     format!(
         "\
 {banner}
@@ -144,10 +146,10 @@ Metadata-only rendezvous relay. The default listen address is {LOOPBACK_V4}.
 Mutual TLS is required. Frame contents are not inspected.
 
 Usage:
-  enki-relay --help
-  enki-relay --version
-  enki-relay check [--config <path>]
-  enki-relay serve [--config <path>]
+  {command} --help
+  {command} --version
+  {command} check [--config <path>]
+  {command} serve [--config <path>]
 "
     )
 }

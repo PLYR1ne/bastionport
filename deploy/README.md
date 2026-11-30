@@ -49,7 +49,7 @@ psql "host=127.0.0.1 user=enki dbname=enki" -f server/migrations/0002_recordings
 psql "host=127.0.0.1 user=enki dbname=enki" -f server/migrations/0003_audit.sql
 ```
 
-The server binary does not open a Postgres connection. Postgres remains the system of record once those migrations are applied. A DSN whose host is not `127.0.0.1` is rejected by the library.
+`enki-server serve` then opens that database when `--postgres-dsn` names `127.0.0.1`. Identity, enrollment, leases, revocations, and audit rows survive a restart. A DSN whose host is not `127.0.0.1` is rejected. `--in-memory` is a test mode and is not the air-gap deployment.
 
 ## 4. Hold the keys outside the image
 
@@ -83,6 +83,7 @@ docker compose -f deploy/docker-compose.airgap.yml run --rm \
   --client-pin /run/keys/client.pin \
   --lease-seed /run/keys/lease.seed \
   --enrollment-seed /run/keys/enrollment.seed \
+  --postgres-dsn "host=127.0.0.1 user=enki dbname=enki password=${ENKI_POSTGRES_PASSWORD}" \
   --port 7444
 ```
 
@@ -92,15 +93,15 @@ The relay uses [`deploy/relay.config`](relay.config). `serve` fails closed until
 
 ## 5. Enroll a device
 
-Enrollment is a separate command from identity login. An authenticated session cannot be presented as a device token.
+Enrollment is a separate command from identity login. An authenticated session cannot be presented as a device token. A pinned certificate is not an operator.
 
-On the pinned mutual-TLS channel, the control plane accepts short text commands in the frame body:
+On the mutual-TLS channel, the control plane accepts short text commands in the frame body. Issuance time comes from the server clock. A client `now` field is ignored.
 
-1. `create-org` with `org`, `display_name`, and `now`.
-2. `create-account` with `org`, `username`, and `password`.
-3. `authenticate` with those credentials and `now`. This returns a session. It does not return an enrollment token.
-4. `enroll` with `org`, `device`, `device_public_key` (hex, 32 bytes), `ttl_secs`, `generation`, and `now`. The token is bound to that device key.
-5. `lease` with `org`, `device`, `tier`, `scope`, `ttl_secs`, `generation`, and `now`.
+1. `create-org` once, with `org`, `display_name`, `username`, and `password`. This creates the org and the first admin, then bootstrap closes. A later `create-org` returns `SetupClosed`.
+2. `authenticate` with the admin username and password. This returns a random session id. It does not return an enrollment token.
+3. `create-account`, `enroll`, `lease`, and `revoke` include `operator` set to that live session id. Without it the command returns `Unauthenticated`.
+4. `enroll` also carries `org`, `device`, `device_public_key` (hex, 32 bytes), `ttl_secs`, and `generation`. The token is bound to that device key.
+5. `lease` also carries `org`, `device`, `tier`, `scope`, `ttl_secs`, and `generation`.
 
 The device agent starts in enrollment-only mode. Screen and input stay unreachable until `enki-agent` holds a verified org-bound token and a lease the local verifier accepts. Check a lease file offline with:
 

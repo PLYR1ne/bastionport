@@ -2,14 +2,20 @@
 //!
 //! The listener is created with [`enki_proto::bind_loopback_port`], which binds
 //! `127.0.0.1` only. A connection without a pinned client certificate is refused
-//! by the transport. This module does not open Postgres.
+//! by the transport. Postgres work runs outside the accept runtime so the store
+//! can keep its own connection.
+
+use std::sync::{Arc, Mutex};
 
 use enki_proto::{
-    bind_loopback_port, decode_hex_array, CertifiedIdentity, ClientPinSet, FrameKind,
+    bind_loopback_port, decode_hex_array, CertifiedIdentity, ClientPinSet, FrameKind, MutualStream,
     OpaquePayload, WireFrame, LOOPBACK_V4,
 };
 
-use crate::local_api::{apply_control_request, MemoryPlane};
+use crate::local_api::apply_control_request;
+use crate::plane::LocalControlPlane;
+use crate::store::ControlStore;
+use crate::MemoryPlane;
 
 /// Default control-plane port. The host is always [`LOOPBACK_V4`].
 pub const DEFAULT_LISTEN_PORT: u16 = 7444;
@@ -45,7 +51,7 @@ pub async fn run_control_plane(
     plane: &mut MemoryPlane,
 ) -> Result<std::convert::Infallible, ServeError> {
     let (listener, addr) = bind_loopback_port(port).await?;
-    println!("listening {addr} mtls=required host={LOOPBACK_V4}");
+    println!("listening {addr} mtls=required host={LOOPBACK_V4} store=memory");
     loop {
         match listener.accept_pinned(identity, clients).await {
             Ok(mut stream) => {
@@ -72,6 +78,68 @@ async fn dispatch_one(
     let reply = WireFrame {
         kind,
         metadata: frame.metadata,
+        payload: OpaquePayload::new(body.into_bytes()),
+    };
+    stream.write_frame(&reply).await?;
+    Ok(())
+}
+
+/// Bind [`LOOPBACK_V4`] and serve the same commands against a `Send` store.
+///
+/// Store calls run on the blocking pool. [`PostgresStore`](crate::PostgresStore)
+/// keeps its own runtime, and that runtime must not start on the accept thread.
+pub async fn run_durable_control_plane<S>(
+    port: u16,
+    identity: &CertifiedIdentity,
+    clients: &ClientPinSet,
+    plane: LocalControlPlane<S>,
+) -> Result<std::convert::Infallible, ServeError>
+where
+    S: ControlStore + Send + 'static,
+{
+    let plane = Arc::new(Mutex::new(plane));
+    let (listener, addr) = bind_loopback_port(port).await?;
+    println!("listening {addr} mtls=required host={LOOPBACK_V4} store=postgres");
+    loop {
+        match listener.accept_pinned(identity, clients).await {
+            Ok(mut stream) => {
+                if let Err(error) = dispatch_durable(&mut stream, &plane).await {
+                    eprintln!("{error}");
+                }
+            }
+            Err(error) => eprintln!("{error}"),
+        }
+    }
+}
+
+async fn dispatch_durable<S>(
+    stream: &mut MutualStream,
+    plane: &Arc<Mutex<LocalControlPlane<S>>>,
+) -> Result<(), ServeError>
+where
+    S: ControlStore + Send + 'static,
+{
+    let frame = stream.read_frame().await?;
+    let text = std::str::from_utf8(frame.payload.control_plane_bytes())
+        .map_err(|_| ServeError::Message("command body must be utf-8".into()))?
+        .to_string();
+    let metadata = frame.metadata;
+    let plane = Arc::clone(plane);
+    let outcome = tokio::task::spawn_blocking(move || {
+        let mut guard = plane
+            .lock()
+            .map_err(|_| "control plane lock poisoned".to_string())?;
+        apply_control_request(&mut guard, &text)
+    })
+    .await
+    .map_err(|error| ServeError::Message(error.to_string()))?;
+    let (kind, body) = match outcome {
+        Ok(body) => (FrameKind::Ack, body),
+        Err(body) => (FrameKind::Denied, body),
+    };
+    let reply = WireFrame {
+        kind,
+        metadata,
         payload: OpaquePayload::new(body.into_bytes()),
     };
     stream.write_frame(&reply).await?;

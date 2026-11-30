@@ -5,6 +5,8 @@
 //! verification switch, and the mTLS path has no equivalent. Unit tests use
 //! [`crate::MemoryStore`] and do not open this connection.
 
+use std::sync::{Arc, Mutex};
+
 use enki_proto::{
     AccountId, Capability, DeviceId, Lease, LeaseId, OrgId, Scope, SessionId,
     SignedEnrollmentToken, SignedLease, Tier, TokenId,
@@ -32,6 +34,8 @@ macro_rules! drive {
 const INSERT_ORG: &str = "\
 INSERT INTO orgs (org_id, display_name, created_at)
 VALUES ($1, $2, $3)";
+
+const SELECT_ORG_EXISTS: &str = "SELECT EXISTS (SELECT 1 FROM orgs)";
 
 const INSERT_ACCOUNT: &str = "\
 INSERT INTO accounts (account_id, org_id, username, password_salt, password_hash, roles)
@@ -475,6 +479,95 @@ impl ControlStore for PostgresStore {
             row.map(lease_from_row).transpose()
         })
     }
+
+    fn has_any_org(&self) -> Result<bool, StoreError> {
+        drive!(self, |client| async move {
+            let row = client
+                .query_one(SELECT_ORG_EXISTS, &[])
+                .await
+                .map_err(map_db)?;
+            row.try_get(0).map_err(map_db)
+        })
+    }
+}
+
+impl ControlStore for Arc<Mutex<PostgresStore>> {
+    fn insert_org(&mut self, org: &OrgRecord) -> Result<(), StoreError> {
+        forward(self, |store| store.insert_org(org))
+    }
+
+    fn insert_account(&mut self, account: &AccountRecord) -> Result<(), StoreError> {
+        forward(self, |store| store.insert_account(account))
+    }
+
+    fn account_by_username(
+        &self,
+        org_id: &OrgId,
+        username: &str,
+    ) -> Result<Option<AccountRecord>, StoreError> {
+        forward(self, |store| store.account_by_username(org_id, username))
+    }
+
+    fn insert_session(&mut self, session: &SessionRecord) -> Result<(), StoreError> {
+        forward(self, |store| store.insert_session(session))
+    }
+
+    fn session(&self, session_id: &SessionId) -> Result<Option<SessionRecord>, StoreError> {
+        forward(self, |store| store.session(session_id))
+    }
+
+    fn revoke_session(&mut self, session_id: &SessionId) -> Result<(), StoreError> {
+        forward(self, |store| store.revoke_session(session_id))
+    }
+
+    fn insert_enrollment(&mut self, record: &EnrollmentRecord) -> Result<(), StoreError> {
+        forward(self, |store| store.insert_enrollment(record))
+    }
+
+    fn enrollment(&self, token_id: &TokenId) -> Result<Option<EnrollmentRecord>, StoreError> {
+        forward(self, |store| store.enrollment(token_id))
+    }
+
+    fn insert_lease(&mut self, record: &LeaseRecord) -> Result<(), StoreError> {
+        forward(self, |store| store.insert_lease(record))
+    }
+
+    fn revocation_floor(
+        &self,
+        org_id: &OrgId,
+        device_id: &DeviceId,
+    ) -> Result<Option<u64>, StoreError> {
+        forward(self, |store| store.revocation_floor(org_id, device_id))
+    }
+
+    fn raise_revocation_floor(
+        &mut self,
+        org_id: &OrgId,
+        device_id: &DeviceId,
+        through_generation: u64,
+    ) -> Result<u64, StoreError> {
+        forward(self, |store| {
+            store.raise_revocation_floor(org_id, device_id, through_generation)
+        })
+    }
+
+    fn lease_by_id(&self, lease_id: &LeaseId) -> Result<Option<LeaseRecord>, StoreError> {
+        forward(self, |store| store.lease_by_id(lease_id))
+    }
+
+    fn has_any_org(&self) -> Result<bool, StoreError> {
+        forward(self, |store| store.has_any_org())
+    }
+}
+
+fn forward<T>(
+    store: &Arc<Mutex<PostgresStore>>,
+    call: impl FnOnce(&mut PostgresStore) -> Result<T, StoreError>,
+) -> Result<T, StoreError> {
+    let mut guard = store
+        .lock()
+        .map_err(|_| StoreError::Unavailable("postgres lock poisoned".into()))?;
+    call(&mut guard)
 }
 
 async fn insert_audit(
@@ -718,6 +811,8 @@ mod tests {
         let sql = crate::AUDIT_MIGRATION_SQL.to_ascii_lowercase();
         assert!(sql.contains("audit_records"));
         assert!(sql.contains("before update or delete"));
+        assert!(sql.contains("before truncate"));
+        assert!(sql.contains("revoke update, delete, truncate"));
         assert!(sql.contains("append-only"));
     }
 }

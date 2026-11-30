@@ -85,7 +85,8 @@ fn main() -> ExitCode {
             ExitCode::from(2)
         }
         None => {
-            eprintln!("usage: enki-agent --help");
+            let command = BRAND.command_name("agent");
+            eprintln!("usage: {command} --help");
             ExitCode::from(2)
         }
     }
@@ -105,6 +106,7 @@ fn read_pair(
 
 fn help_text() -> String {
     let banner = BRAND.version_banner("agent", env!("CARGO_PKG_VERSION"));
+    let command = BRAND.command_name("agent");
     format!(
         "\
 {banner}
@@ -112,11 +114,11 @@ Local device agent. Screen and input stay unreachable until the agent is org-bou
 Lease checks are local. Clock skew is a code constant. This binary opens no socket.
 
 Usage:
-  enki-agent --help
-  enki-agent --version
-  enki-agent status
-  enki-agent verify-lease --file <path>
-  enki-agent verify-tuf --root <path> [--targets <path>]
+  {command} --help
+  {command} --version
+  {command} status
+  {command} verify-lease --file <path>
+  {command} verify-tuf --root <path> [--targets <path>]
 "
     )
 }

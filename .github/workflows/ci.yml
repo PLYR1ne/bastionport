@@ -38,8 +38,26 @@ jobs:
         uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc
         with:
           toolchain: 1.83.0
-      - name: Release binary
-        run: cargo build --release -p enki-server
+      - name: Reproducible release binary
+        env:
+          SOURCE_DATE_EPOCH: "0"
+          CARGO_INCREMENTAL: "0"
+        run: |
+          if [ -n "${COSIGN_KEY:-}" ] || [ -n "${COSIGN_PASSWORD:-}" ]; then
+            echo "CI must not hold a signing key" >&2
+            exit 1
+          fi
+          cargo build --locked --release -p enki-server --bin enki-server
+          sha256sum target/release/enki-server | tee /tmp/enki-server-digest-a.txt
+          cp target/release/enki-server /tmp/enki-server-first
+          cargo clean -p enki-server
+          cargo build --locked --release -p enki-server --bin enki-server
+          sha256sum target/release/enki-server | tee /tmp/enki-server-digest-b.txt
+          if ! cmp -s /tmp/enki-server-first target/release/enki-server; then
+            echo "locked release builds did not match" >&2
+            diff -u /tmp/enki-server-digest-a.txt /tmp/enki-server-digest-b.txt >&2 || true
+            exit 1
+          fi
       - name: SBOM
         uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
         with:

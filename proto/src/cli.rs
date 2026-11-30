@@ -42,7 +42,10 @@ const VALUE_FLAGS: &[&str] = &[
     "client-pin",
     "lease-seed",
     "enrollment-seed",
+    "postgres-dsn",
 ];
+
+const SWITCHES: &[&str] = &["in-memory"];
 
 /// Parse `args`, including the program name in position zero.
 pub fn parse_cli<I, S>(args: I) -> Result<CliRequest, CliError>
@@ -81,6 +84,10 @@ where
                     });
                 }
                 insert_option(&mut request, name.to_string(), value.to_string())?;
+                continue;
+            }
+            if SWITCHES.contains(&flag) {
+                insert_option(&mut request, flag.to_string(), "true".to_string())?;
                 continue;
             }
             if VALUE_FLAGS.contains(&flag) {

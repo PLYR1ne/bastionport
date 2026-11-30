@@ -5,7 +5,7 @@
 //! store is in-memory so tests do not need Postgres. [`migration_sql`] is the
 //! Postgres schema those records persist to. [`PostgresStore`] connects only when
 //! the DSN host is `127.0.0.1`. `check` does not open a connection. `serve` binds
-//! loopback mutual TLS and does not open Postgres.
+//! loopback mutual TLS and persists through Postgres unless `--in-memory` is set.
 
 #![forbid(unsafe_code)]
 
@@ -33,7 +33,9 @@ pub use memory::MemoryStore;
 pub use plane::{LocalControlPlane, PlaneError};
 pub use postgres::{require_loopback_postgres_dsn, PostgresStore};
 pub use recording::{ArchiveError, ArchivedEnvelope, RecordingArchive};
-pub use serve::{parse_seed, run_control_plane, ServeError, DEFAULT_LISTEN_PORT};
+pub use serve::{
+    parse_seed, run_control_plane, run_durable_control_plane, ServeError, DEFAULT_LISTEN_PORT,
+};
 pub use store::{
     AccountRecord, ControlStore, EnrollmentRecord, LeaseRecord, OrgRecord, SessionRecord,
     StoreError,

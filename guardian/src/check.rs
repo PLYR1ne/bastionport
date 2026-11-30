@@ -57,6 +57,7 @@ const ALLOWED_DIRECT_DEPS: &[&str] = &[
     "enki-proto",
     "enki-relay",
     "enki-server",
+    "getrandom",
     "rcgen",
     "rustls",
     "serde",
@@ -85,6 +86,11 @@ pub fn check_repository(root: &Path) -> Result<PolicyReport, CheckError> {
     check_key_hierarchy(root, &mut findings)?;
     check_schema_snapshot(root, &mut findings)?;
     check_relay_opacity(root, &mut findings)?;
+    findings.sort_by(|left, right| {
+        left.code
+            .cmp(right.code)
+            .then_with(|| left.message.cmp(&right.message))
+    });
     Ok(PolicyReport { findings })
 }
 
@@ -237,6 +243,8 @@ fn check_ci(root: &Path, findings: &mut Vec<Finding>) -> Result<(), CheckError> 
         "cargo test --workspace",
         "cargo clippy --workspace --all-targets -- -D warnings",
         "cargo run -p guardian -- audit",
+        "cargo build --locked --release -p enki-server --bin enki-server",
+        "sha256sum",
         "id-token: write",
     ] {
         if !text.contains(needle) {
@@ -596,15 +604,18 @@ fn collect_rust_files(dir: &Path, out: &mut Vec<PathBuf>) -> Result<(), CheckErr
     if !dir.exists() {
         return Ok(());
     }
-    let entries = fs::read_dir(dir).map_err(|error| CheckError::Io {
+    let mut entries = Vec::new();
+    for entry in fs::read_dir(dir).map_err(|error| CheckError::Io {
         path: dir.to_path_buf(),
         message: error.to_string(),
-    })?;
-    for entry in entries {
-        let entry = entry.map_err(|error| CheckError::Io {
+    })? {
+        entries.push(entry.map_err(|error| CheckError::Io {
             path: dir.to_path_buf(),
             message: error.to_string(),
-        })?;
+        })?);
+    }
+    entries.sort_by_key(|entry| entry.path());
+    for entry in entries {
         let path = entry.path();
         if path.is_dir() {
             if path.file_name().and_then(|name| name.to_str()) == Some("target") {

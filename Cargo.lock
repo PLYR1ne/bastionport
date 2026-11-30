@@ -297,6 +297,7 @@ dependencies = [
  "enki-agent",
  "enki-proto",
  "enki-relay",
+ "getrandom",
  "guardian",
  "rcgen",
  "sha2",

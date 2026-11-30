@@ -48,7 +48,7 @@ cargo run -p enki-server -- check --bridges bridges.yaml
 
 `enki-agent status` prints the enrollment-only boot state and an empty tray snapshot. `enki-relay check` validates the per-org rate limits and the loopback listen address. `enki-server check` validates `bridges.yaml` and the embedded migrations. `guardian audit` is read-only and exits 0 only when the workspace policy is clean.
 
-`enki-relay serve` and `enki-server serve` bind `127.0.0.1` and refuse to listen without mutual-TLS material. They do not open a public socket and they do not connect to Postgres. The air-gapped bundle is in [`deploy/`](deploy/README.md).
+`enki-relay serve` and `enki-server serve` bind `127.0.0.1` and refuse to listen without mutual-TLS material. The server persists identity, enrollment, leases, revocations, and audit rows through Postgres when `--postgres-dsn` names `127.0.0.1`. `--in-memory` is an explicit test mode and does not survive a restart. The air-gapped bundle is in [`deploy/`](deploy/README.md).
 
 ## Security guarantees
 

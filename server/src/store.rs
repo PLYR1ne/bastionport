@@ -84,4 +84,6 @@ pub trait ControlStore {
         through_generation: u64,
     ) -> Result<u64, StoreError>;
     fn lease_by_id(&self, lease_id: &LeaseId) -> Result<Option<LeaseRecord>, StoreError>;
+    /// True after the first org row exists. Bootstrap uses this to close setup.
+    fn has_any_org(&self) -> Result<bool, StoreError>;
 }

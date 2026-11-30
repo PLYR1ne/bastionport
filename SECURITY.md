@@ -8,6 +8,10 @@ This repository is still private and the public brand is not launched, so there 
 
 Give the affected component, the version or commit, and enough detail to reproduce the issue on loopback. Do not include live customer data, private keys, or session recordings.
 
+## Coordinated disclosure
+
+The coordinated disclosure window is **TBD** (ADR-001 open stub G3). Maintainers will name the number of days between a fix and any public discussion when the public security contact exists. Until that number is set, reporters wait for the maintainers' private reply before discussing the issue anywhere else.
+
 ## Threat model
 
 The system assumes a hostile network between sites and a hostile process on any machine that is not the enrolled device or the operator's control plane.

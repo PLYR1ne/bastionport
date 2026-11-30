@@ -52,7 +52,8 @@ fn main() -> ExitCode {
             ExitCode::from(2)
         }
         None => {
-            eprintln!("usage: guardian audit [--root <path>]");
+            let command = BRAND.command_name("guardian");
+            eprintln!("usage: {command} audit [--root <path>]");
             ExitCode::from(2)
         }
     }
@@ -60,15 +61,16 @@ fn main() -> ExitCode {
 
 fn help_text() -> String {
     let banner = BRAND.version_banner("guardian", env!("CARGO_PKG_VERSION"));
+    let command = BRAND.command_name("guardian");
     format!(
         "\
 {banner}
 Read-only workspace audit. Guardian does not merge, sign, or read secrets.
 
 Usage:
-  guardian --help
-  guardian --version
-  guardian audit [--root <path>]
+  {command} --help
+  {command} --version
+  {command} audit [--root <path>]
 "
     )
 }

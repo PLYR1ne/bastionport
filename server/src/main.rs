@@ -7,12 +7,14 @@
 
 use std::fs;
 use std::process::ExitCode;
+use std::sync::{Arc, Mutex};
 
 use enki_proto::{
     decode_hex_array, parse_cli, CertifiedIdentity, ClientPinSet, SpkiPin, BRAND, LOOPBACK_V4,
 };
 use enki_server::{
-    check_deployment, parse_seed, run_control_plane, LocalControlPlane, DEFAULT_LISTEN_PORT,
+    check_deployment, parse_seed, require_loopback_postgres_dsn, run_control_plane,
+    run_durable_control_plane, LocalControlPlane, PostgresStore, DEFAULT_LISTEN_PORT,
 };
 
 fn main() -> ExitCode {
@@ -66,7 +68,8 @@ fn main() -> ExitCode {
             ExitCode::from(2)
         }
         None => {
-            eprintln!("usage: enki-server --help");
+            let command = BRAND.command_name("server");
+            eprintln!("usage: {command} --help");
             ExitCode::from(2)
         }
     }
@@ -90,15 +93,31 @@ fn run_serve(parsed: &enki_proto::CliRequest) -> Result<std::convert::Infallible
         .map_err(|error| error.to_string())?;
     let enrollment = parse_seed(&fs::read(enrollment_seed).map_err(|error| error.to_string())?)
         .map_err(|error| error.to_string())?;
-    let mut plane =
-        LocalControlPlane::bootstrap(&lease, &enrollment).map_err(|error| error.to_string())?;
+    let in_memory = parsed.option("in-memory").is_some();
+    let dsn = parsed.option("postgres-dsn");
+    if in_memory && dsn.is_some() {
+        return Err("serve accepts either --postgres-dsn or --in-memory".to_string());
+    }
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_io()
         .enable_time()
         .build()
         .map_err(|error| error.to_string())?;
+    if in_memory {
+        let mut plane =
+            LocalControlPlane::bootstrap(&lease, &enrollment).map_err(|error| error.to_string())?;
+        return runtime
+            .block_on(run_control_plane(port, &identity, &clients, &mut plane))
+            .map_err(|error| error.to_string());
+    }
+    let dsn =
+        dsn.ok_or("serve requires --postgres-dsn with host 127.0.0.1, or --in-memory for tests")?;
+    require_loopback_postgres_dsn(dsn).map_err(|error| error.to_string())?;
+    let store = PostgresStore::connect(dsn).map_err(|error| error.to_string())?;
+    let plane = LocalControlPlane::open(Arc::new(Mutex::new(store)), &lease, &enrollment)
+        .map_err(|error| error.to_string())?;
     runtime
-        .block_on(run_control_plane(port, &identity, &clients, &mut plane))
+        .block_on(run_durable_control_plane(port, &identity, &clients, plane))
         .map_err(|error| error.to_string())
 }
 
@@ -122,17 +141,19 @@ fn load_pin(path: &str) -> Result<ClientPinSet, String> {
 
 fn help_text() -> String {
     let banner = BRAND.version_banner("server", env!("CARGO_PKG_VERSION"));
+    let command = BRAND.command_name("server");
     format!(
         "\
 {banner}
 Local sovereign control plane. The default listen address is {LOOPBACK_V4}.
-Mutual TLS is required. Bridges stay disabled. This process does not open Postgres.
+Mutual TLS is required. Bridges stay disabled. `serve` persists to loopback Postgres.
 
 Usage:
-  enki-server --help
-  enki-server --version
-  enki-server check [--bridges <path>]
-  enki-server serve --cert <der> --key <pkcs8> --client-pin <hex> --lease-seed <file> --enrollment-seed <file> [--port <port>]
+  {command} --help
+  {command} --version
+  {command} check [--bridges <path>]
+  {command} serve --cert <der> --key <pkcs8> --client-pin <hex> --lease-seed <file> --enrollment-seed <file> --postgres-dsn <dsn> [--port <port>]
+  {command} serve --in-memory --cert <der> --key <pkcs8> --client-pin <hex> --lease-seed <file> --enrollment-seed <file>
 "
     )
 }
