@@ -1,0 +1,157 @@
+//! Local [`IdentityProvider`](enki_proto::IdentityProvider).
+//!
+//! This type holds no enrollment key and no lease key. A session it mints cannot
+//! be presented as a device enrollment token.
+
+use enki_proto::{
+    AccountId, AuthenticatedSession, Credentials, IdentityError, IdentityProvider, OrgId,
+    OrgResolution, SessionId,
+};
+
+use crate::password::{hash_password, salt_for};
+use crate::store::{AccountRecord, ControlStore, OrgRecord, SessionRecord, StoreError};
+
+const DEFAULT_SESSION_TTL_SECS: i64 = 8 * 60 * 60;
+
+pub struct LocalIdentity<S> {
+    store: S,
+    now: i64,
+    session_ttl_secs: i64,
+    next_id: u64,
+}
+
+impl<S> LocalIdentity<S> {
+    pub fn new(store: S) -> Self {
+        Self {
+            store,
+            now: 0,
+            session_ttl_secs: DEFAULT_SESSION_TTL_SECS,
+            next_id: 1,
+        }
+    }
+
+    pub fn set_time(&mut self, now: i64) {
+        self.now = now;
+    }
+
+    pub fn set_session_ttl_secs(&mut self, ttl_secs: i64) {
+        self.session_ttl_secs = ttl_secs;
+    }
+}
+
+impl<S: ControlStore> LocalIdentity<S> {
+    pub fn create_org(
+        &mut self,
+        org_id: OrgId,
+        display_name: impl Into<String>,
+        now: i64,
+    ) -> Result<(), IdentityError> {
+        self.store
+            .insert_org(&OrgRecord {
+                org_id,
+                display_name: display_name.into(),
+                created_at: now,
+            })
+            .map_err(map_store)
+    }
+
+    pub fn create_account(
+        &mut self,
+        org_id: OrgId,
+        username: impl Into<String>,
+        password: &str,
+    ) -> Result<AccountId, IdentityError> {
+        let username = username.into();
+        let next = self.next_id;
+        self.next_id = self.next_id.saturating_add(1);
+        let account_id =
+            AccountId::new(format!("acct-{next:016x}")).map_err(|_| IdentityError::Invalid)?;
+        let salt = salt_for(org_id.as_str(), &username, next);
+        let record = AccountRecord {
+            account_id: account_id.clone(),
+            org_id,
+            username,
+            password_salt: salt,
+            password_hash: hash_password(&salt, password),
+            roles: vec!["member".to_string()],
+        };
+        self.store.insert_account(&record).map_err(map_store)?;
+        Ok(account_id)
+    }
+}
+
+impl<S: ControlStore> IdentityProvider for LocalIdentity<S> {
+    fn authenticate(
+        &mut self,
+        credentials: &Credentials,
+    ) -> Result<AuthenticatedSession, IdentityError> {
+        self.now = credentials.now;
+        let Some(account) = self
+            .store
+            .account_by_username(&credentials.org_id, &credentials.username)
+            .map_err(map_store)?
+        else {
+            return Err(IdentityError::BadCredentials);
+        };
+        let hash = hash_password(&account.password_salt, &credentials.password);
+        if hash != account.password_hash {
+            return Err(IdentityError::BadCredentials);
+        }
+        let next = self.next_id;
+        self.next_id = self.next_id.saturating_add(1);
+        let session_id =
+            SessionId::new(format!("sess-{next:016x}")).map_err(|_| IdentityError::Invalid)?;
+        let issued_at = credentials.now;
+        let expires_at = issued_at.saturating_add(self.session_ttl_secs);
+        let record = SessionRecord {
+            session_id: session_id.clone(),
+            account_id: account.account_id.clone(),
+            org_id: account.org_id.clone(),
+            username: account.username.clone(),
+            roles: account.roles.clone(),
+            issued_at,
+            expires_at,
+            revoked: false,
+        };
+        self.store.insert_session(&record).map_err(map_store)?;
+        Ok(AuthenticatedSession {
+            session_id,
+            org_id: account.org_id,
+            account_id: account.account_id,
+            issued_at,
+            expires_at,
+        })
+    }
+
+    fn resolve_org(&self, session: &AuthenticatedSession) -> Result<OrgResolution, IdentityError> {
+        let Some(record) = self.store.session(&session.session_id).map_err(map_store)? else {
+            return Err(IdentityError::UnknownSession);
+        };
+        if record.revoked {
+            return Err(IdentityError::Revoked);
+        }
+        if self.now >= record.expires_at {
+            return Err(IdentityError::Expired);
+        }
+        if record.org_id != session.org_id || record.account_id != session.account_id {
+            return Err(IdentityError::BadCredentials);
+        }
+        Ok(OrgResolution {
+            org_id: record.org_id,
+            account_id: record.account_id,
+            username: record.username,
+            roles: record.roles,
+        })
+    }
+
+    fn revoke(&mut self, session_id: &SessionId) -> Result<(), IdentityError> {
+        self.store.revoke_session(session_id).map_err(map_store)
+    }
+}
+
+fn map_store(error: StoreError) -> IdentityError {
+    match error {
+        StoreError::Duplicate | StoreError::Conflict => IdentityError::Conflict,
+        StoreError::NotFound => IdentityError::NotFound,
+    }
+}

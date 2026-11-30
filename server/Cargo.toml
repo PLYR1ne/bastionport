@@ -1,0 +1,16 @@
+[package]
+name = "enki-server"
+description = "Sovereign local ENKI control plane: identity, device enrollment, and lease issuance."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+enki-proto = { path = "../proto" }
+sha2.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+enki-agent = { path = "../agent" }

@@ -1,0 +1,12 @@
+[package]
+name = "enki-relay"
+description = "Metadata-only ENKI rendezvous broker with per-org rate limits."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+enki-proto = { path = "../proto" }
+thiserror.workspace = true
