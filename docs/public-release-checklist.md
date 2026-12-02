@@ -64,5 +64,5 @@ Confirm in the same run:
 - [ ] `telemetry` is an empty, non-default feature.
 - [ ] `bridges.yaml` has `file_enabled: false`.
 - [ ] `guardian audit` exits 0.
-- [ ] A tagged release verifies with [docs/deploy/verify-release.md](deploy/verify-release.md): SHA-256, SBOM attestation, and SLSA provenance. CI still has no signing key.
+- [ ] A tagged release verifies with [docs/deploy/verify-release.md](deploy/verify-release.md): SHA-256, SBOM attestation, and SLSA provenance. The Depot cosign key is not an agent trust root and is not in git.
 - [ ] Help and version banners show the new `DISPLAY_NAME` and do not contain a leftover production URL.

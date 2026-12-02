@@ -21,7 +21,7 @@ An identity session is not a key in this table. `IdentityProvider::authenticate`
 
 ## CI separation
 
-CI produces reproducible-build verification, an SBOM, a keyless cosign attestation, and keyless SLSA provenance. Actions are pinned by SHA. CI credentials are short-lived OIDC. The offline ceremony for the TUF shares is [key-ceremony-runbook.md](key-ceremony-runbook.md). Operators check a tagged binary with [../deploy/verify-release.md](../deploy/verify-release.md).
+CI produces reproducible-build verification, an SBOM, and a cosign attestation over an in-toto SLSA v1 statement. Actions are pinned by SHA. On Depot CI the attestation key is the `COSIGN_PRIVATE_KEY` secret, not an OIDC certificate. The offline ceremony for the TUF shares is [key-ceremony-runbook.md](key-ceremony-runbook.md). Operators check a tagged binary with [../deploy/verify-release.md](../deploy/verify-release.md). The Depot choice is [ADR-003](../adr/ADR-003-depot-provenance.md).
 
 CI never holds a key that mints an agent-trusted signature. That forbids the CI environment from holding any of the following:
 
