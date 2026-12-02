@@ -66,6 +66,9 @@ jobs:
   postgres-restart:
     # depot ci migrate: ubuntu-latest -> depot-ubuntu-latest
     runs-on: depot-ubuntu-latest
+    # The service health retries stop after 60s. This bound covers a runner
+    # that waits on the container before any step starts.
+    timeout-minutes: 30
     services:
       postgres:
         # Version-pinned service image. The test applies migrations over loopback.
@@ -90,7 +93,7 @@ jobs:
           toolchain: 1.83.0
       - name: Restart persistence
         env:
-          ENKI_POSTGRES_DSN: host=127.0.0.1 port=5432 user=enki password=enki-ci dbname=enki
+          ENKI_POSTGRES_DSN: host=127.0.0.1 port=5432 user=enki password=enki-ci dbname=enki connect_timeout=10
         run: |
           case "${ENKI_POSTGRES_DSN}" in
             *host=127.0.0.1*) ;;
@@ -99,15 +102,33 @@ jobs:
               exit 1
               ;;
           esac
-          cargo test -p enki-server --test postgres_restart -- --nocapture --exact serve_restart_persists_org_audit_and_revocation_floor
+          if ! command -v timeout >/dev/null 2>&1; then
+            echo "timeout is required so the postgres wait cannot hang" >&2
+            exit 1
+          fi
+          deadline=$((SECONDS + 60))
+          while true; do
+            if timeout 2 bash -c 'echo >/dev/tcp/127.0.0.1/5432' 2>/dev/null; then
+              break
+            fi
+            if (( SECONDS >= deadline )); then
+              echo "postgres did not accept TCP connections on 127.0.0.1:5432 within 60s" >&2
+              exit 1
+            fi
+            sleep 2
+          done
+          timeout --signal=TERM --kill-after=30s 12m \
+            cargo test -p enki-server --test postgres_restart -- --nocapture --exact serve_restart_persists_org_audit_and_revocation_floor
 
   provenance:
     # depot ci migrate: ubuntu-latest -> depot-ubuntu-latest
+    # id-token stays so Depot can mint its OIDC token. That issuer is not a
+    # Fulcio issuer, so this job does not send the token to Sigstore.
+    # attestations is a GitHub permission Depot does not grant.
     runs-on: depot-ubuntu-latest
     permissions:
       id-token: write
       contents: read
-      attestations: write
     steps:
       - name: Checkout
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
@@ -120,10 +141,6 @@ jobs:
           SOURCE_DATE_EPOCH: "0"
           CARGO_INCREMENTAL: "0"
         run: |
-          if [ -n "${COSIGN_KEY:-}" ] || [ -n "${COSIGN_PASSWORD:-}" ]; then
-            echo "CI must not hold a signing key" >&2
-            exit 1
-          fi
           cargo build --locked --release -p enki-server --bin enki-server
           sha256sum target/release/enki-server | tee /tmp/enki-server-digest-a.txt
           cp target/release/enki-server /tmp/enki-server-first
@@ -137,34 +154,65 @@ jobs:
           fi
           digest="$(awk 'NR==1 { print $1 }' /tmp/enki-server-digest-a.txt)"
           printf '%s  enki-server\n' "$digest" > enki-server.sha256
-      - name: SLSA provenance
-        id: slsa
-        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
-        with:
-          subject-path: target/release/enki-server
-      - name: SBOM
-        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
-        with:
-          path: .
-          format: spdx-json
-          output-file: sbom.spdx.json
+      - name: In-toto statement and SBOM
+        run: bash scripts/provenance-materials.sh target/release/enki-server enki-server.sha256
       - name: Install cosign
+        if: ${{ secrets.COSIGN_PRIVATE_KEY != '' && secrets.COSIGN_PASSWORD != '' }}
         uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
-      - name: Keyless SBOM attestation
+        with:
+          cosign-release: v3.1.5
+      - name: Sign with the Depot cosign key
         env:
+          COSIGN_PRIVATE_KEY: ${{ secrets.COSIGN_PRIVATE_KEY }}
+          COSIGN_PASSWORD: ${{ secrets.COSIGN_PASSWORD }}
           COSIGN_YES: "true"
         run: |
-          if [ -n "${COSIGN_KEY:-}" ] || [ -n "${COSIGN_PASSWORD:-}" ]; then
-            echo "CI must not hold a signing key" >&2
+          if [ -z "${COSIGN_PRIVATE_KEY:-}" ] || [ -z "${COSIGN_PASSWORD:-}" ]; then
+            echo "NOTICE: Skipping cosign signing because Depot secrets COSIGN_PRIVATE_KEY and COSIGN_PASSWORD are not both set."
+            echo "NOTICE: SHA-256, the in-toto SLSA v1 statement, and the SPDX SBOM are still produced and uploaded."
+            echo "NOTICE: Add both secrets to sign. See docs/ci/depot.md."
+            exit 0
+          fi
+          if ! command -v cosign >/dev/null 2>&1; then
+            echo "cosign is not on PATH. The installer step should have run because both Depot secrets are set." >&2
             exit 1
           fi
+          cosign sign-blob \
+            --yes \
+            --key env://COSIGN_PRIVATE_KEY \
+            --signing-config deploy/cosign-signing-config.json \
+            --oidc-disable-ambient-providers \
+            --bundle enki-server.bundle \
+            target/release/enki-server
           cosign attest-blob \
             --yes \
+            --key env://COSIGN_PRIVATE_KEY \
+            --statement enki-server.provenance.json \
+            --signing-config deploy/cosign-signing-config.json \
+            --oidc-disable-ambient-providers \
+            --bundle enki-server.provenance.bundle \
+            target/release/enki-server
+          cosign attest-blob \
+            --yes \
+            --key env://COSIGN_PRIVATE_KEY \
             --predicate sbom.spdx.json \
             --type spdxjson \
-            --output-signature enki-server.att \
-            --output-certificate enki-server.pem \
+            --signing-config deploy/cosign-signing-config.json \
+            --oidc-disable-ambient-providers \
+            --bundle enki-server.sbom.bundle \
             target/release/enki-server
+      - name: Upload provenance materials
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: enki-server-provenance
+          if-no-files-found: error
+          path: |
+            enki-server.sha256
+            enki-server.provenance.json
+            sbom.spdx.json
+            enki-server.bundle
+            enki-server.provenance.bundle
+            enki-server.sbom.bundle
       - name: Retain verification files
         if: startsWith(github.ref, 'refs/tags/v')
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -174,10 +222,11 @@ jobs:
           path: |
             target/release/enki-server
             enki-server.sha256
+            enki-server.provenance.json
             sbom.spdx.json
-            enki-server.att
-            enki-server.pem
-            ${{ steps.slsa.outputs.bundle-path }}
+            enki-server.bundle
+            enki-server.provenance.bundle
+            enki-server.sbom.bundle
 
   automerge:
     needs: [test, clippy, guardian, postgres-restart, smoke-airgap, provenance]
