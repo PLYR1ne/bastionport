@@ -84,7 +84,8 @@ Depot always allows its own managed hosts. Loopback is not an egress destination
 | `objects.githubusercontent.com` | Action and toolchain release blobs. |
 | `registry-1.docker.io` | `postgres:16.6-bookworm` service image. |
 | `auth.docker.io` | Registry authentication for that image. |
-| `production.cloudflare.docker.com` | Registry blob host used by that image pull. |
+| `docker-images-prod.s3.dualstack.us-east-1.amazonaws.com` | Docker Hub registry blob storage for the `postgres:16.6-bookworm` service image. Depot's pull failed until this host was allowed. |
+| `production.cloudflare.docker.com` | Not used by Depot's pull of `postgres:16.6-bookworm`. |
 | `release-assets.githubusercontent.com` | Blob host for the pinned cosign binary. GitHub release downloads redirect here. The provenance job downloads it only when both cosign secrets are set. |
 
 After the first Depot run, open the job's Network tab. If a SHA-pinned action dials a host that is not in this table, add that host only when the action cannot be pinned without it. Do not add an Ubuntu package mirror. This workflow does not install packages from the network.
