@@ -56,6 +56,32 @@ fn main() -> ExitCode {
                 }
             }
         }
+        Some("council") => {
+            let Some(path) = parsed.option("file") else {
+                eprintln!(
+                    "usage: {} council --file <sources.json>",
+                    BRAND.command_name("guardian")
+                );
+                return ExitCode::from(2);
+            };
+            let text = match std::fs::read_to_string(path) {
+                Ok(text) => text,
+                Err(error) => {
+                    eprintln!("{}: {error}", BRAND.command_name("guardian"));
+                    return ExitCode::from(1);
+                }
+            };
+            match enki_guardian::council_document(&text) {
+                Ok(document) => {
+                    print!("{document}");
+                    ExitCode::SUCCESS
+                }
+                Err(error) => {
+                    eprintln!("{}: {error}", BRAND.command_name("guardian"));
+                    ExitCode::from(1)
+                }
+            }
+        }
         Some("audit") => {
             let root = PathBuf::from(parsed.option("root").unwrap_or("."));
             match check_repository(&root) {
@@ -100,8 +126,10 @@ Usage:
   {command} --version
   {command} audit [--root <path>]
   {command} gates --file <snapshot.json>
+  {command} council --file <sources.json>
 
 `gates` reports whether ADR-002 would merge. It does not merge.
+`council` attributes rostered reviews to an ADR-002 verdict document. It does not merge.
 "
     )
 }

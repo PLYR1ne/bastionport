@@ -103,6 +103,8 @@ Guardian still cannot merge, sign, or read secrets. `guardian gates` reads a sna
 
 A check run named `council-verdict` carries the same object in its output summary. A `BLOCK` with `block_resolved` false or absent is unresolved. The author of the pull request cannot be one of the two passing reviewers.
 
+The automerge job builds that file in the workspace from rostered reviews. It does not commit the file. A commit cannot name its own SHA, and the gate requires `head_sha` to be the pull request head. [ADR-004](ADR-004-council-verdicts.md) records the roster and the message format. The quorum in this ADR stays two non-author passes and no unresolved `BLOCK`.
+
 ## Accepted risk
 
 This is the accepted risk. Removing the human click means two non-author council verdicts plus green CI can land code that no person has read. A compromised reviewer pair, or two automated reviewers that share a blind spot, can merge a bad change. That is the accepted risk.

@@ -8,9 +8,11 @@
 #![forbid(unsafe_code)]
 
 mod check;
+mod council;
 mod gates;
 
 pub use check::{check_repository, CheckError, Finding, PolicyReport, Severity};
+pub use council::council_document;
 pub use gates::{
     evaluate_snapshot_file, evaluate_snapshot_str, GateAction, GateDecision, GateError, MergeMethod,
 };

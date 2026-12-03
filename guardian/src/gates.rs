@@ -437,7 +437,7 @@ fn required_u64(object: &BTreeMap<String, Json>, key: &str) -> Result<u64, GateE
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-enum Json {
+pub(crate) enum Json {
     Null,
     Bool(bool),
     Number(String),
@@ -447,15 +447,29 @@ enum Json {
 }
 
 impl Json {
-    fn as_object(&self) -> Option<&BTreeMap<String, Json>> {
+    pub(crate) fn as_object(&self) -> Option<&BTreeMap<String, Json>> {
         match self {
             Self::Object(object) => Some(object),
             _ => None,
         }
     }
+
+    pub(crate) fn as_array(&self) -> Option<&[Json]> {
+        match self {
+            Self::Array(items) => Some(items),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn as_str(&self) -> Option<&str> {
+        match self {
+            Self::String(value) => Some(value),
+            _ => None,
+        }
+    }
 }
 
-fn parse_json(text: &str) -> Result<Json, GateError> {
+pub(crate) fn parse_json(text: &str) -> Result<Json, GateError> {
     let mut parser = Parser {
         bytes: text.as_bytes(),
         index: 0,

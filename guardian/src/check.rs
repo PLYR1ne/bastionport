@@ -85,6 +85,7 @@ pub fn check_repository(root: &Path) -> Result<PolicyReport, CheckError> {
     check_adr(root, &mut findings)?;
     check_depot_ci(root, &mut findings)?;
     check_merge_settings(root, &mut findings)?;
+    check_council_roster(root, &mut findings)?;
     check_secret_material(root, &mut findings)?;
     check_key_hierarchy(root, &mut findings)?;
     check_schema_snapshot(root, &mut findings)?;
@@ -558,6 +559,39 @@ fn check_merge_settings(root: &Path, findings: &mut Vec<Finding>) -> Result<(), 
     Ok(())
 }
 
+fn check_council_roster(root: &Path, findings: &mut Vec<Finding>) -> Result<(), CheckError> {
+    let path = root.join("governance/council.json");
+    let Some(text) = read_optional(&path)? else {
+        findings.push(Finding::error(
+            "council",
+            "governance/council.json is missing",
+        ));
+        return Ok(());
+    };
+    for needle in [
+        "enki.council-roster/v1",
+        "C0CNLR02Q0Y",
+        "\"seat\": \"gemini\"",
+        "\"seat\": \"claude\"",
+        "\"seat\": \"chatgpt\"",
+        "\"seat\": \"grok\"",
+        "\"seat\": \"cursor\"",
+        "council:gemini",
+        "council:claude",
+        "council:chatgpt",
+        "council:grok",
+        "council:cursor",
+    ] {
+        if !text.contains(needle) {
+            findings.push(Finding::error(
+                "council",
+                format!("governance/council.json is missing `{needle}`"),
+            ));
+        }
+    }
+    Ok(())
+}
+
 fn check_secret_material(root: &Path, findings: &mut Vec<Finding>) -> Result<(), CheckError> {
     let mut files = Vec::new();
     for member in EXPECTED_MEMBERS {
@@ -816,7 +850,7 @@ fn policy_engine_allows(path: &Path, text: &str) -> bool {
         .all(|needle| text.contains(needle))
 }
 
-const CI_EGRESS_HOSTS: &[&str] = &["api.cursor.com", "origin.cursor.com"];
+const CI_EGRESS_HOSTS: &[&str] = &["api.cursor.com", "origin.cursor.com", "slack.com"];
 
 fn ci_egress_findings(path: &Path, text: &str, findings: &mut Vec<Finding>) {
     for line in text.lines() {
