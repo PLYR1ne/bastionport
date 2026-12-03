@@ -57,7 +57,7 @@ cargo run -p enki-server -- check --bridges bridges.yaml
 - The agent may cache only the last accepted lease, the key pin, and a generation counter. It never mints a lease or raises a tier while offline.
 - Session recordings are sealed to an org-held public key before upload. The relay and the control plane store ciphertext only.
 - Updates are TUF-style and opt-in. The agent verifies metadata it already has. It does not fetch. A missed rotation overlap forces re-enrollment.
-- CI may produce an SBOM, a keyless cosign attestation, and keyless SLSA provenance. It does not hold a key the agent trusts. Verification is [docs/deploy/verify-release.md](docs/deploy/verify-release.md).
+- CI produces an SBOM, an in-toto SLSA v1 statement, and a cosign signature when the Depot cosign secrets are set. It does not hold a key the agent trusts. Verification is [docs/deploy/verify-release.md](docs/deploy/verify-release.md).
 - Guardian can read the tree and report on a branch or pull request. It cannot merge, sign, or read secrets. Pull requests merge through the ADR-002 automerge job when its gates pass, with no separate human click.
 
 The reporting process and the explicit non-goals are in [SECURITY.md](SECURITY.md). The key hierarchy and revocation runbook is [docs/security/key-hierarchy-and-revocation.md](docs/security/key-hierarchy-and-revocation.md). The offline TUF ceremony is [docs/security/key-ceremony-runbook.md](docs/security/key-ceremony-runbook.md). The ratified architecture is [ADR-001](docs/adr/0001-architecture.md).

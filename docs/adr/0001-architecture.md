@@ -58,7 +58,7 @@ Transport is mTLS with certificate pinning. There is no insecure-mode flag, no i
 
 Humans sign the TUF root and targets offline, with a threshold. Updates are TUF-style and opt-in, with rollback and key rotation. A device that misses a rotation overlap must re-enroll.
 
-CI produces reproducible-build verification, an SBOM, and keyless cosign attestation only. Actions are pinned by SHA. CI credentials are short-lived OIDC. CI never holds a key that mints a signature the agent trusts.
+CI produces reproducible-build verification, an SBOM, and a cosign attestation. Actions are pinned by SHA. CI never holds a key that mints a signature the agent trusts. Depot CI cannot use keyless Sigstore; [ADR-003](ADR-003-depot-provenance.md) records the Depot-held cosign key, which is not an agent trust root.
 
 Guardian is strictly read plus branch/PR-only. It cannot merge, sign, or read secrets. That boundary is enforced by repository RBAC, a separate service account, and branch protection. It is not an agent-prompt convention.
 

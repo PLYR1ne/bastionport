@@ -492,9 +492,13 @@ async fn exchange_once(port: u16, material: &Material, body: &str) -> Result<Rep
 }
 
 async fn connect(dsn: &str) -> Result<tokio_postgres::Client, String> {
-    let (client, connection) = tokio_postgres::connect(dsn, tokio_postgres::NoTls)
-        .await
-        .map_err(|error| error.to_string())?;
+    let (client, connection) = tokio::time::timeout(
+        Duration::from_secs(10),
+        tokio_postgres::connect(dsn, tokio_postgres::NoTls),
+    )
+    .await
+    .map_err(|_| "timed out connecting to postgres".to_string())?
+    .map_err(|error| error.to_string())?;
     tokio::spawn(async move {
         let _ = connection.await;
     });
