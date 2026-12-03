@@ -146,11 +146,17 @@ impl PostgresStore {
             .enable_time()
             .build()
             .map_err(|error| StoreError::Unavailable(error.to_string()))?;
+        // `timeout` registers a timer when it is constructed, so it has to run
+        // inside this runtime. Building it as a `block_on` argument panics with
+        // "there is no reactor running".
         let (client, connection) = runtime
-            .block_on(tokio::time::timeout(
-                POSTGRES_CONNECT_TIMEOUT,
-                tokio_postgres::connect(dsn, local_connector()),
-            ))
+            .block_on(async {
+                tokio::time::timeout(
+                    POSTGRES_CONNECT_TIMEOUT,
+                    tokio_postgres::connect(dsn, local_connector()),
+                )
+                .await
+            })
             .map_err(|_| {
                 StoreError::Unavailable("timed out connecting to loopback postgres".to_string())
             })?
