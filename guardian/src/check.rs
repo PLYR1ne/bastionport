@@ -293,6 +293,13 @@ fn check_ci(root: &Path, findings: &mut Vec<Finding>) -> Result<(), CheckError> 
         "bash scripts/origin-revert.sh",
         "runs-on: depot-ubuntu-latest",
         "image: postgres:16.6-bookworm",
+        "timeout-minutes: 30",
+        "bash scripts/provenance-materials.sh",
+        "cosign sign-blob",
+        "cosign attest-blob",
+        "COSIGN_PRIVATE_KEY",
+        "COSIGN_PASSWORD",
+        "--signing-config deploy/cosign-signing-config.json",
     ] {
         if !combined.contains(needle) {
             findings.push(Finding::error(
@@ -300,6 +307,36 @@ fn check_ci(root: &Path, findings: &mut Vec<Finding>) -> Result<(), CheckError> 
                 format!("CI workflows are missing `{needle}`"),
             ));
         }
+    }
+    if combined.contains("actions/attest-build-provenance")
+        || combined.contains("attestations: write")
+    {
+        findings.push(Finding::error(
+            "ci",
+            "provenance must produce an in-job in-toto SLSA v1 statement and SBOM, not a GitHub attestation",
+        ));
+    }
+    let provenance_script = root.join("scripts/provenance-materials.sh");
+    match read_optional(&provenance_script)? {
+        Some(text) => {
+            for needle in [
+                "https://slsa.dev/provenance/v1",
+                "https://in-toto.io/Statement/v1",
+                "sbom.spdx.json",
+                "enki-server.provenance.json",
+            ] {
+                if !text.contains(needle) {
+                    findings.push(Finding::error(
+                        "ci",
+                        format!("scripts/provenance-materials.sh is missing `{needle}`"),
+                    ));
+                }
+            }
+        }
+        None => findings.push(Finding::error(
+            "ci",
+            "scripts/provenance-materials.sh is missing",
+        )),
     }
     let mut scripts = Vec::new();
     collect_files(&root.join("scripts"), &["sh"], &mut scripts)?;
@@ -852,6 +889,10 @@ fn policy_engine_allows(path: &Path, text: &str) -> bool {
 
 const CI_EGRESS_HOSTS: &[&str] = &["api.cursor.com", "origin.cursor.com", "slack.com"];
 
+/// Predicate and statement type URIs. They may appear in CI text. A fetch of
+/// these hosts is still rejected by the curl/wget check below.
+const CI_IDENTIFIER_HOSTS: &[&str] = &["slsa.dev", "in-toto.io"];
+
 fn ci_egress_findings(path: &Path, text: &str, findings: &mut Vec<Finding>) {
     for line in text.lines() {
         let trimmed = line.trim();
@@ -886,10 +927,11 @@ fn ci_egress_findings(path: &Path, text: &str, findings: &mut Vec<Finding>) {
             ));
         }
         let hosts = https_hosts(trimmed);
-        if hosts
-            .iter()
-            .any(|host| host == "http" || !CI_EGRESS_HOSTS.contains(&host.as_str()))
-        {
+        if hosts.iter().any(|host| {
+            host == "http"
+                || (!CI_EGRESS_HOSTS.contains(&host.as_str())
+                    && !CI_IDENTIFIER_HOSTS.contains(&host.as_str()))
+        }) {
             findings.push(Finding::error(
                 "ci-egress",
                 format!(
@@ -1096,6 +1138,23 @@ mod policy_engine_tests {
         ci_egress_findings(
             Path::new("scripts/origin-automerge.sh"),
             "curl -fsS https://example.com/payload\n",
+            &mut findings,
+        );
+        assert!(findings.iter().any(|finding| finding.code == "ci-egress"));
+    }
+
+    #[test]
+    fn ci_egress_allows_predicate_type_uris_and_rejects_fetches() {
+        let mut findings = Vec::new();
+        ci_egress_findings(
+            Path::new("scripts/provenance-materials.sh"),
+            "\"predicateType\": \"https://slsa.dev/provenance/v1\"\n\"_type\": \"https://in-toto.io/Statement/v1\"\n",
+            &mut findings,
+        );
+        assert!(findings.is_empty(), "{findings:?}");
+        ci_egress_findings(
+            Path::new("scripts/provenance-materials.sh"),
+            "curl -fsS https://slsa.dev/provenance/v1\n",
             &mut findings,
         );
         assert!(findings.iter().any(|finding| finding.code == "ci-egress"));

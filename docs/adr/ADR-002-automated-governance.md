@@ -62,6 +62,8 @@ This repository is an Origin repository with no GitHub mirror (`mirrorStatus: no
 
 CI egress from those scripts is an allowlist: `api.cursor.com` for the Origin API and `origin.cursor.com` for the revert push. SHA-pinned actions, the locked Cargo fetch, and the version-pinned `postgres:16.6-bookworm` image are the allowed dependency fetches. Ungated package installs and any other host are failures. Depot enforces the same boundary with a default-deny network profile, documented in [docs/ci/depot.md](../ci/depot.md).
 
+Provenance does not call the GitHub attestations API. [ADR-003](ADR-003-depot-provenance.md) records the in-job SLSA statement, the SBOM, and cosign signing with a Depot secret. That secret is not a key the agent trusts.
+
 ### E12 replacement: production connectivity through the policy engine
 
 Production may make real network connections and may wire real devices (screen capture, input injection) only through the policy engine and leases. The policy-engine files are `agent/src/policy_engine.rs`, `server/src/policy_engine.rs`, and `relay/src/policy_engine.rs`. A file on that list may leave loopback, use a non-loopback client, or call a device API only when the same file names every control: `lease`, `pinned` identity, `audit`, `kill_switch`, `egress`, `mtls`, and `canary`.

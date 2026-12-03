@@ -121,7 +121,7 @@ if [[ -n "${SLACK_BOT_TOKEN:-}" ]]; then
   fi
   slack_items="$(council_slack_items "$channel")"
 else
-  printf 'NOTICE: SLACK_BOT_TOKEN is unset. Slack #enki-build verdicts are not read.\n' >&2
+  printf 'NOTICE: SLACK_BOT_TOKEN is unset. Slack #enki-build verdicts are not read. Automerge waits; this is not a failure.\n' >&2
 fi
 
 sources=$(mktemp)
