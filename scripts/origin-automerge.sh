@@ -93,6 +93,7 @@ add_check smoke-airgap "${CHECK_SMOKE_AIRGAP:-}"
 add_check provenance "${CHECK_PROVENANCE:-}"
 
 docs='[]'
+COUNCIL_HEAD_SHA="$head_sha" COUNCIL_AUTHOR="$author" bash scripts/council-collect.sh
 verdict_path="governance/verdicts/pr-${pr_number}.json"
 if [[ -f "$verdict_path" ]]; then
   docs=$(jq -c --argjson docs "$docs" --slurpfile item "$verdict_path" '$docs + $item' <<<"null")

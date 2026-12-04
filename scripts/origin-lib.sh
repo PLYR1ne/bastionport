@@ -41,7 +41,16 @@ origin_require_ed25519() {
   esac
 }
 
+origin_mint_review_token() {
+  origin_mint_scoped '["repository:pull_requests:read","repository:pull_requests:reviews:read"]'
+}
+
 origin_mint_token() {
+  origin_mint_scoped '["repository:checks:read","repository:contents:read","repository:contents:write","repository:pull_requests:read","repository:pull_requests:write"]'
+}
+
+origin_mint_scoped() {
+  local scopes="$1"
   local now header claims signing_input signature app_jwt token
   origin_require_ed25519
   now=$(date +%s)
@@ -56,7 +65,7 @@ origin_mint_token() {
   if [[ -n "${GITHUB_ACTIONS:-}" ]]; then
     printf '::add-mask::%s\n' "$app_jwt" >&2
   fi
-  token=$(curl -fsS -X POST -H "Authorization: Bearer ${app_jwt}" -H 'Content-Type: application/json' --data '{"scopes":["repository:checks:read","repository:contents:read","repository:contents:write","repository:pull_requests:read","repository:pull_requests:write"]}' "https://api.cursor.com/v1/origin/app/installations/${ORIGIN_INSTALLATION_ID}/access_tokens" | jq -er '.token')
+  token=$(curl -fsS -X POST -H "Authorization: Bearer ${app_jwt}" -H 'Content-Type: application/json' --data "$(jq -cn --argjson scopes "$scopes" '{scopes:$scopes}')" "https://api.cursor.com/v1/origin/app/installations/${ORIGIN_INSTALLATION_ID}/access_tokens" | jq -er '.token')
   if [[ -n "${GITHUB_ACTIONS:-}" ]]; then
     printf '::add-mask::%s\n' "$token" >&2
   fi

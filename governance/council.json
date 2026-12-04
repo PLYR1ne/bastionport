@@ -1,0 +1,32 @@
+{
+  "schema": "enki.council-roster/v1",
+  "channel": "C0CNLR02Q0Y",
+  "channel_name": "enki-build",
+  "seats": [
+    {
+      "seat": "gemini",
+      "reviewer": "council:gemini",
+      "slack_user_ids": ["U0CMLTWPNP7"]
+    },
+    {
+      "seat": "claude",
+      "reviewer": "council:claude",
+      "slack_user_ids": ["U0CMVRATW4U", "U0CNM2W7FQ8"]
+    },
+    {
+      "seat": "chatgpt",
+      "reviewer": "council:chatgpt",
+      "slack_user_ids": ["U0CMVSD1UFN", "U0CMBA5F6BZ"]
+    },
+    {
+      "seat": "grok",
+      "reviewer": "council:grok",
+      "slack_user_ids": ["U0CMAPEDPDM"]
+    },
+    {
+      "seat": "cursor",
+      "reviewer": "council:cursor",
+      "slack_user_ids": ["U0CMVRN173N"]
+    }
+  ]
+}

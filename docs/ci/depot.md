@@ -27,7 +27,7 @@ These six jobs are required before automerge, and they stay SHA-pinned:
 
 ## Secrets and variables
 
-Set these in Depot, not in git. `depot ci secrets` and `depot ci vars` accept `--repo chadwick-code/enki-private` so the values apply only to this repository. Workflows read them as `${{ secrets.ORIGIN_APP_PRIVATE_KEY }}`, `${{ vars.ORIGIN_APP_ID }}`, `${{ vars.ORIGIN_INSTALLATION_ID }}`, `${{ secrets.COSIGN_PRIVATE_KEY }}`, and `${{ secrets.COSIGN_PASSWORD }}`.
+Set these in Depot, not in git. `depot ci secrets` and `depot ci vars` accept `--repo chadwick-code/enki-private` so the values apply only to this repository. Workflows read them as `${{ secrets.ORIGIN_APP_PRIVATE_KEY }}`, `${{ vars.ORIGIN_APP_ID }}`, `${{ vars.ORIGIN_INSTALLATION_ID }}`, `${{ secrets.COSIGN_PRIVATE_KEY }}`, `${{ secrets.COSIGN_PASSWORD }}`, and `${{ secrets.SLACK_BOT_TOKEN }}`.
 
 | Name | Kind | Value |
 | --- | --- | --- |
@@ -36,6 +36,7 @@ Set these in Depot, not in git. `depot ci secrets` and `depot ci vars` accept `-
 | `ORIGIN_INSTALLATION_ID` | Depot variable | `i_01m8njp8tne9wrsx39vbeq7zh6` |
 | `COSIGN_PRIVATE_KEY` | Depot secret | Encrypted cosign private key PEM from `cosign generate-key-pair`. Never commit it. |
 | `COSIGN_PASSWORD` | Depot secret | Password for that PEM. Never commit it. |
+| `SLACK_BOT_TOKEN` | Depot secret | Bot token that can read `#enki-build`. Never commit it. Optional until Slack verdicts should count. |
 
 The automerge script checks that the PEM is Ed25519. It signs an app JWT with `alg` `EdDSA`, `kid` and `iss` set to the app id, and `aud` `origin-apps`. `exp` is about five minutes after `iat`. It then calls `POST /v1/origin/app/installations/{installationId}/access_tokens`. The installation token never outlives that JWT.
 
@@ -72,7 +73,8 @@ Depot always allows its own managed hosts. Loopback is not an egress destination
 
 | Destination | Why it is on the list |
 | --- | --- |
-| `api.cursor.com` | Origin API, including the installation-token exchange and Merge Pull Request. |
+| `api.cursor.com` | Origin API, including the installation-token exchange, Merge Pull Request, and council comment reads. |
+| `slack.com` | `#enki-build` history for council verdicts. The automerge job calls it only when `SLACK_BOT_TOKEN` is set. |
 | `origin.cursor.com` | Git push of an automatic revert. |
 | `crates.io` | Locked Cargo index metadata. |
 | `index.crates.io` | Locked crate index. |
