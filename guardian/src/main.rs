@@ -45,6 +45,11 @@ fn main() -> ExitCode {
                         }
                         enki_guardian::GateAction::Wait => println!("decision: wait"),
                     }
+                    if decision.quorum_met {
+                        println!("quorum: met");
+                    } else {
+                        println!("quorum: unmet");
+                    }
                     for reason in &decision.reasons {
                         println!("reason: {reason}");
                     }
@@ -128,7 +133,7 @@ Usage:
   {command} gates --file <snapshot.json>
   {command} council --file <sources.json>
 
-`gates` reports whether ADR-002 would merge. It does not merge.
+`gates` reports whether ADR-002 would merge. It prints `quorum: met` when two non-author passes exist for the head and no BLOCK is unresolved. It does not merge.
 `council` attributes rostered reviews to an ADR-002 verdict document. It does not merge.
 "
     )

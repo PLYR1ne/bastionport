@@ -17,13 +17,13 @@ These six jobs are required before automerge, and they stay SHA-pinned:
 | `smoke-airgap` | `bash deploy/smoke-airgap.sh` |
 | `provenance` | Locked double release build, SHA-256, in-toto SLSA v1 statement, SPDX SBOM, and cosign signatures when the Depot cosign secrets are set. |
 
-`automerge_for_pr` and `revert-main` run after those six. They are not themselves required gates. A `pull_request` run starts `automerge_for_pr` only when the six jobs succeeded. A `workflow_dispatch` run starts that same job without rebuilding them. The re-run contract is [the council verdict doc](../governance/council-verdicts.md).
+`automerge_for_pr` and `revert-main` run after those six. They are not themselves required gates. A `pull_request` run starts `automerge_for_pr` only when the six jobs succeeded. A `workflow_dispatch` run starts that same job without rebuilding them. [`.depot/workflows/automerge.yml`](../../.depot/workflows/automerge.yml) is a separate 30-minute schedule. It runs `scripts/origin-automerge-sweep.sh` for open non-draft pull requests and does not run the six jobs. The re-run contract and the sweep's `unmerged-with-quorum` line are in [the council verdict doc](../governance/council-verdicts.md).
 
 ## Connect Depot
 
 1. In Origin, install the Depot app on `chadwick-code/enki-private`.
 2. In Depot, confirm the organization is connected to that Origin repository.
-3. Merge `.depot/workflows/ci.yml` to `main`. Depot registers the `push`, `pull_request`, and `workflow_dispatch` triggers from that file. No webhook is configured by hand. `repository_dispatch` is not registered: Depot delivers that event through the GitHub API, and this repository has no GitHub mirror.
+3. Merge `.depot/workflows/ci.yml` and `.depot/workflows/automerge.yml` to `main`. Depot registers the `push`, `pull_request`, and `workflow_dispatch` triggers from `ci.yml`, and the 30-minute `schedule` from `automerge.yml`. Scheduled workflows run from the default branch. No webhook is configured by hand. `repository_dispatch` is not registered: Depot delivers that event through the GitHub API, and this repository has no GitHub mirror.
 
 ## Secrets and variables
 
@@ -67,7 +67,7 @@ Create the profile under Settings > Network policies:
 1. Name it `enki-ci`.
 2. Set When no rule matches to Deny.
 3. Add Allow rules for the destinations below. Enter hostnames with no scheme, port, or path.
-4. Under Assignments > CI workflows, add a workflow override for repository `chadwick-code/enki-private` and workflow `ci.yml`. `automerge_for_pr` stays in that file, including the `workflow_dispatch` re-run, so the override does not need a second workflow.
+4. Under Assignments > CI workflows, add a workflow override for repository `chadwick-code/enki-private` and workflow `ci.yml`. Add a second override for workflow `automerge.yml` with the same allow rules. The fast path stays in `ci.yml`. The sweep is the other file, and it calls `api.cursor.com` and `slack.com`.
 
 Depot always allows its own managed hosts. Loopback is not an egress destination. Do not allow a default route.
 

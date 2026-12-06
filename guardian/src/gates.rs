@@ -45,6 +45,9 @@ impl MergeMethod {
 pub struct GateDecision {
     pub action: GateAction,
     pub reasons: Vec<String>,
+    /// Two non-author `PASS` or `PASS WITH NOTES` verdicts for this head, and
+    /// no unresolved `BLOCK`. Other gates can still wait while this is true.
+    pub quorum_met: bool,
 }
 
 impl GateDecision {
@@ -176,7 +179,7 @@ fn evaluate_snapshot(snapshot: &Snapshot) -> GateDecision {
             reasons.insert(format!("required check {name} is not green"));
         }
     }
-    council_reasons(snapshot, &mut reasons);
+    let quorum_met = council_reasons(snapshot, &mut reasons);
     let method = match select_method(snapshot) {
         Ok(method) => Some(method),
         Err(reason) => {
@@ -187,25 +190,32 @@ fn evaluate_snapshot(snapshot: &Snapshot) -> GateDecision {
     if method.is_none() {
         reasons.insert("merge method could not be selected".to_string());
     }
-    if reasons.is_empty() {
+    if reasons.is_empty() && quorum_met {
         GateDecision {
             action: GateAction::Merge {
                 method: method.expect("method is set when selection succeeded"),
             },
             reasons: vec!["gates passed".to_string()],
+            quorum_met: true,
         }
     } else {
+        if reasons.is_empty() {
+            reasons.insert("council quorum is not met".to_string());
+        }
         GateDecision {
             action: GateAction::Wait,
             reasons: reasons.into_iter().collect(),
+            quorum_met,
         }
     }
 }
 
-fn council_reasons(snapshot: &Snapshot, reasons: &mut BTreeSet<String>) {
+/// Records council reasons and reports whether quorum holds.
+/// Quorum is two non-author passes for this head and no unresolved BLOCK.
+fn council_reasons(snapshot: &Snapshot, reasons: &mut BTreeSet<String>) -> bool {
     if snapshot.documents.is_empty() {
         reasons.insert("no council verdict is recorded".to_string());
-        return;
+        return false;
     }
     let mut applicable = false;
     let mut unresolved = false;
@@ -257,6 +267,7 @@ fn council_reasons(snapshot: &Snapshot, reasons: &mut BTreeSet<String>) {
             passes.len()
         ));
     }
+    applicable && !unresolved && passes.len() >= 2
 }
 
 fn select_method(snapshot: &Snapshot) -> Result<MergeMethod, String> {
@@ -798,6 +809,42 @@ mod tests {
             .reasons
             .iter()
             .any(|reason| reason.contains("1 non-author")));
+        assert!(!decision.quorum_met);
+    }
+
+    #[test]
+    fn quorum_met_is_independent_of_the_other_gates() {
+        let red = snapshot(
+            "none",
+            &passing_documents(),
+            r#",{"name":"test","conclusion":"failure"}"#,
+            false,
+            false,
+        );
+        let decision = evaluate_snapshot_str(&red).unwrap();
+        assert!(decision.quorum_met);
+        assert!(!decision.is_merge());
+        assert!(decision
+            .reasons
+            .iter()
+            .any(|reason| reason.contains("test")));
+
+        let blocked = document(&format!(
+            "{},{},{}",
+            verdict("user_a", "PASS", false),
+            verdict("user_b", "PASS WITH NOTES", false),
+            verdict("user_c", "BLOCK", false)
+        ));
+        let decision =
+            evaluate_snapshot_str(&snapshot("none", &blocked, "", false, false)).unwrap();
+        assert!(!decision.quorum_met);
+        assert!(!decision.is_merge());
+
+        let decision =
+            evaluate_snapshot_str(&snapshot("none", &passing_documents(), "", false, false))
+                .unwrap();
+        assert!(decision.quorum_met);
+        assert!(decision.is_merge());
     }
 
     #[test]

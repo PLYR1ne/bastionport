@@ -57,6 +57,26 @@ curl -sS -X POST https://api.depot.dev/depot.ci.v1.CIService/DispatchWorkflow \
   --data "{\"orgId\":\"${DEPOT_ORG_ID}\",\"repo\":\"chadwick-code/enki-private\",\"workflow\":\"ci.yml\",\"ref\":\"main\",\"inputs\":{\"pr_number\":\"12\",\"head_sha\":\"0123456789abcdef0123456789abcdef01234567\"}}"
 ```
 
+## Scheduled sweep
+
+[`.depot/workflows/automerge.yml`](../../.depot/workflows/automerge.yml) runs every 30 minutes from `main`. It does not run the six required jobs in `ci.yml`. `scripts/origin-automerge-sweep.sh` lists open pull requests and runs `scripts/origin-automerge.sh` for each one that is not a draft. Quorum is unchanged: two non-author `PASS` or `PASS WITH NOTES` verdicts on the current head, and no unresolved `BLOCK`. `guardian gates` prints `quorum: met` or `quorum: unmet`.
+
+When quorum is met and the pull request is still open, the sweep prints one line a notifier can post:
+
+```text
+unmerged-with-quorum: pr=13 head=0123456789abcdef0123456789abcdef01234567 reason=required check test is not green
+```
+
+The job then exits 2. Exit 0 means every evaluated pull request merged or is still short of quorum. Exit 1 means the sweep could not list pull requests or a pull request evaluation failed before quorum was known. A missing Origin app credential prints `decision: wait` and exits 0, the same way the pull request job does. The sweep does not post to Slack.
+
+The same sweep can be started by hand, with no inputs:
+
+```bash
+depot ci dispatch --repo chadwick-code/enki-private --workflow automerge.yml --ref main
+```
+
+That is the whole-repo pass. The per-pull-request re-run above stays `workflow_dispatch` on `ci.yml`. Depot runs the schedule only from the default branch, and only after `automerge.yml` is on `main`. The network profile also needs a workflow override for `automerge.yml`, or the sweep cannot reach `api.cursor.com` and `slack.com`.
+
 ## PR #10
 
 The collector is not in commit `9c306c5`. That head has no verdict file and no `council-verdict` check, so automerge waits. To merge that head without a human click, post a check run named `council-verdict` on `9c306c5b15c3dcfb7bbde347a88124231b86b0fa` whose output summary is:
