@@ -23,11 +23,11 @@ Local-first, open-source remote access. Your keys. Your control plane. Your call
 **Three pillars**
 
 1. **Yours to run.** An organization hosts its own control plane and holds its own keys. It can run with no outside identity provider and, if it needs to, with no path to the public internet.
-2. **Open by default.** ENKI is released under the Apache License 2.0 and built in the open for the public benefit, under a 501(c)(4) social welfare steward rather than a company that has to maximize revenue.
+2. **Open by default.** Licensed under Apache-2.0 and intended to be developed in public. During pre-release, this repository is private; a public mirror is planned.
 3. **Accountable by design.** Changes are reviewed in public view by a council of AI reviewers and owned by people. Autonomous agents help build and run ENKI, and we say so plainly.
 
 **Boilerplate (one paragraph)**
-ENKI is an open-source, local-first remote desktop. It is stewarded by The Dark Port Stewardship, a Wyoming unincorporated nonprofit association organized for social welfare and public benefit. The Dark Port Stewardship is a 501(c)(4) organization and has applied for federal tax-exempt recognition. ENKI is built by PLYR1. It is pre-release. Contributions to the steward are not tax-deductible as charitable donations.
+ENKI is an open-source, local-first remote desktop. It is stewarded by The Dark Port Stewardship and built by PLYR1. The Dark Port Stewardship is a Wyoming unincorporated nonprofit association organized for social welfare and public benefit under section 501(c)(4) of the Internal Revenue Code. It has applied for federal tax-exempt recognition; that recognition has not yet been granted. It is pre-release.
 
 **Contact:** [dp@darkport.one](mailto:dp@darkport.one) · [darkport.one](https://darkport.one)
 
@@ -54,7 +54,7 @@ ENKI is pre-release. Parts of what is described here are built and tested; the p
 
 ## Who stewards it, and who builds it
 
-**The Dark Port Stewardship is the steward.** It is a Wyoming unincorporated nonprofit association organized for social welfare and public benefit under section 501(c)(4) of the Internal Revenue Code. It has applied for federal tax-exempt recognition; that recognition is not a determination we can confirm here. Its purpose includes social welfare, public benefit, and technological stewardship, including public and open-source work for the benefit of humanity. ENKI fits that purpose. As steward, it holds the long-term responsibility for keeping the project open and aimed at the public good. Its own mission, in its words, is to keep guidance in place "between intelligence and civilization": observing what intelligent systems cannot yet see in themselves, and stewarding coherence between those systems and the people they affect. You can read more at [darkport.one](https://darkport.one). Contributions to The Dark Port Stewardship are not tax-deductible as charitable donations.
+**The Dark Port Stewardship is the steward.** The Dark Port Stewardship is a Wyoming unincorporated nonprofit association organized for social welfare and public benefit under section 501(c)(4) of the Internal Revenue Code. It has applied for federal tax-exempt recognition; that recognition has not yet been granted. Its purpose includes social welfare, public benefit, and technological stewardship, including public and open-source work for the benefit of humanity. ENKI fits that purpose. As steward, it holds the long-term responsibility for keeping the project open and aimed at the public good. Its own mission, in its words, is to keep guidance in place "between intelligence and civilization": observing what intelligent systems cannot yet see in themselves, and stewarding coherence between those systems and the people they affect. You can read more at [darkport.one](https://darkport.one).
 
 **PLYR1 is the builder.** PLYR1 is a partnership identity associated with The Dark Port Stewardship — in the steward's materials, the identity, research, and standards layer — and it is who is responsible for building ENKI. PLYR1 works with the AI council and autonomous agents described below, and a person owns the repository.
 
@@ -72,7 +72,7 @@ If you are looking for a person to hold accountable, write to [dp@darkport.one](
 
 We want ENKI to cover its own costs without compromising what it is for. This is the plan. **None of these channels is open yet, and nothing is for sale today.** When something launches, this section will be updated to say so.
 
-1. **Donations and sponsorship.** Individuals, foundations, and companies that rely on ENKI can support it through the steward. Credits, hosting, and compute donated in kind help as much as money. We are setting up donation channels; until then, please contact us at [dp@darkport.one](mailto:dp@darkport.one). Because The Dark Port Stewardship is a 501(c)(4) social welfare organization, contributions to it are not tax-deductible as charitable donations.
+1. **Donations and sponsorship.** Individuals, foundations, and companies that rely on ENKI can support it through the steward. Credits, hosting, and compute donated in kind help as much as money. We are setting up donation channels; until then, please contact us at [dp@darkport.one](mailto:dp@darkport.one).
 2. **An optional hosted service.** Some teams will not want to run their own relay and control plane. We plan to offer a hosted option for them: the same open-source software, run for you. It would be a convenience, never a requirement. Self-hosting remains a supported way to use ENKI.
 3. **Commercial licenses and support.** Some organizations need contracts, assurances, or support that a community project cannot provide. We plan to offer commercial agreements for them.
 
@@ -93,10 +93,10 @@ We would rather be clear about how ENKI is built than make it sound simpler than
 
 - **Contact the steward:** [dp@darkport.one](mailto:dp@darkport.one)
 - **Learn about the steward:** [darkport.one](https://darkport.one)
-- **Fund or sponsor ENKI, or donate credits or hosting:** write to [dp@darkport.one](mailto:dp@darkport.one). Formal donation channels are not open yet. Contributions are not tax-deductible as charitable donations.
+- **Fund or sponsor ENKI, or donate credits or hosting:** write to [dp@darkport.one](mailto:dp@darkport.one). Formal donation channels are not open yet.
 - **Report a security issue:** follow [SECURITY.md](../SECURITY.md).
 - **Contribute:** see [CONTRIBUTING.md](../CONTRIBUTING.md).
 
 ---
 
-*This document describes intent and current practice. It is not a legal agreement, an offer to sell anything, or a solicitation of tax-deductible gifts. Contributions to The Dark Port Stewardship, a 501(c)(4) social welfare organization, are not tax-deductible as charitable donations. Plans described as plans are not yet products.*
+*This document describes intent and current practice. It is not a legal agreement or an offer to sell anything. Plans described as plans are not yet products.*
