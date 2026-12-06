@@ -6,7 +6,7 @@ An organization runs its own control plane, holds its own keys, and can boot wit
 
 The license is [Apache-2.0](LICENSE). Design prior art is credited in [CREDITS.md](CREDITS.md). No RustDesk or MeshCentral code is in this tree.
 
-**Mission and stewardship.** ENKI is stewarded by The Dark Port Stewardship and built by PLYR1. The Dark Port Stewardship is a Wyoming unincorporated nonprofit association organized for social welfare and public benefit under section 501(c)(4) of the Internal Revenue Code. It has applied for federal tax-exempt recognition; that recognition has not yet been granted. See [docs/MISSION.md](docs/MISSION.md) for why it exists, how it is governed, and how it plans to sustain itself, or write to [dp@darkport.one](mailto:dp@darkport.one).
+**Mission and stewardship.** ENKI is stewarded by The Dark Port Stewardship and built by PLYR1. The Dark Port Stewardship is a Wyoming unincorporated nonprofit association organized for social welfare and public benefit under section 501(c)(4) of the Internal Revenue Code. It has applied for federal tax-exempt recognition; that recognition has not yet been granted. Contributions to The Dark Port Stewardship are not tax-deductible as charitable donations. See [docs/MISSION.md](docs/MISSION.md) for why it exists, how it is governed, and how it plans to sustain itself, or write to [dp@darkport.one](mailto:dp@darkport.one).
 
 ## Why this shape
 
