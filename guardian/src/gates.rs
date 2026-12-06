@@ -154,7 +154,7 @@ fn evaluate_snapshot(snapshot: &Snapshot) -> GateDecision {
     }
     if let Some(observed) = &snapshot.observed_sha {
         if observed != &snapshot.head_sha {
-            reasons.insert("head sha moved after the gates were read".to_string());
+            reasons.insert("pinned head sha does not equal the pull request head".to_string());
         }
     }
     for name in REQUIRED_CHECKS {
@@ -729,6 +729,75 @@ mod tests {
             verdict("user_a", "PASS", false),
             verdict("user_b", "PASS WITH NOTES", false)
         ))
+    }
+
+    #[test]
+    fn dispatch_pin_waits_unless_head_matches_and_quorum_holds() {
+        let matched =
+            evaluate_snapshot_str(&snapshot("none", &passing_documents(), "", false, false))
+                .unwrap();
+        assert!(matched.is_merge());
+
+        let moved = snapshot("none", &passing_documents(), "", false, false).replace(
+            "\"observed_sha\":\"abc\"",
+            "\"observed_sha\":\"defdefdefdefdefdefdefdefdefdefdefdefde\"",
+        );
+        let decision = evaluate_snapshot_str(&moved).unwrap();
+        assert!(!decision.is_merge());
+        assert!(decision
+            .reasons
+            .iter()
+            .any(|reason| reason == "pinned head sha does not equal the pull request head"));
+
+        let other_head = document(&format!(
+            "{},{}",
+            verdict("user_a", "PASS", false),
+            verdict("user_b", "PASS WITH NOTES", false)
+        ))
+        .replace("\"head_sha\":\"abc\"", "\"head_sha\":\"def\"");
+        let decision =
+            evaluate_snapshot_str(&snapshot("none", &other_head, "", false, false)).unwrap();
+        assert!(!decision.is_merge());
+        assert!(decision
+            .reasons
+            .iter()
+            .any(|reason| reason.contains("no council verdict matches")));
+
+        let one_pass = document(&verdict("user_a", "PASS", false));
+        let decision =
+            evaluate_snapshot_str(&snapshot("none", &one_pass, "", false, false)).unwrap();
+        assert!(!decision.is_merge());
+        assert!(decision
+            .reasons
+            .iter()
+            .any(|reason| reason.contains("1 non-author")));
+
+        let blocked = document(&format!(
+            "{},{},{}",
+            verdict("user_a", "PASS", false),
+            verdict("user_b", "PASS WITH NOTES", false),
+            verdict("user_c", "BLOCK", false)
+        ));
+        let decision =
+            evaluate_snapshot_str(&snapshot("none", &blocked, "", false, false)).unwrap();
+        assert!(!decision.is_merge());
+        assert!(decision
+            .reasons
+            .iter()
+            .any(|reason| reason.contains("unresolved BLOCK")));
+
+        let author_pass = document(&format!(
+            "{},{}",
+            verdict("user_author", "PASS", false),
+            verdict("user_a", "PASS WITH NOTES", false)
+        ));
+        let decision =
+            evaluate_snapshot_str(&snapshot("none", &author_pass, "", false, false)).unwrap();
+        assert!(!decision.is_merge());
+        assert!(decision
+            .reasons
+            .iter()
+            .any(|reason| reason.contains("1 non-author")));
     }
 
     #[test]

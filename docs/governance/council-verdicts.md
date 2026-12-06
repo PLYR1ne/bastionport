@@ -24,9 +24,38 @@ enki-verdict: PASS WITH NOTES pr: 10 head: 9c306c5b15c3dcfb7bbde347a88124231b86b
 
 ## What the job does
 
-On a pull request, automerge writes `governance/verdicts/pr-<n>.json` in the runner workspace and then runs `guardian gates`. The file is not committed. The gate reads that file and any check run named `council-verdict`.
+On a pull request, and on the re-run below, `automerge_for_pr` writes `governance/verdicts/pr-<n>.json` in the runner workspace and then runs `guardian gates`. The file is not committed. The gate reads that file and any check run named `council-verdict`.
 
 Slack is included when Depot secret `SLACK_BOT_TOKEN` is set and `slack.com` is allowed. The bot must be a member of `#enki-build`. Origin comments are included when the Origin app installation may mint a token with `repository:pull_requests:reviews:read`. Until that scope is granted, the job prints a notice and still uses Slack when the token is set.
+
+## Re-running after a verdict
+
+A `pull_request` run evaluates automerge once, after the six required jobs. A formal verdict posted in `#enki-build` after that run does not start another pull request event, so the pull request stays open. PR #12 was that case.
+
+Depot delivers `repository_dispatch` through the GitHub API. This repository has no GitHub mirror, and Origin sends Depot `push` and `pull_request` only, so that event never arrives here. The nudge Depot can run is `workflow_dispatch` on [`.depot/workflows/ci.yml`](../../.depot/workflows/ci.yml). It starts the same job, `automerge_for_pr`, with inputs `pr_number` and `head_sha`. Those inputs are the council payload `pr` and `head`. Depot input values are strings, so the pull request number is a decimal string.
+
+The dispatch does not decide the merge. The job reads the pull request again. It merges only when the current head equals `head_sha`, two non-author `PASS` or `PASS WITH NOTES` verdicts exist for that pull request and SHA, no `BLOCK` is unresolved, and the six required checks are already green on that SHA. A missing or short SHA waits before any merge call. If a check fails, the log prints `decision: wait` and a `reason` line, and the job exits without merging. A wait is not a red required check.
+
+The workflow that runs is the one on the ref you name. After this change is on `main`, use `ref` `main`. The job stays in `ci.yml`, so the existing network-profile assignment for that workflow still covers it.
+
+Manual re-run, from a shell authenticated to the Depot organization:
+
+```bash
+depot ci dispatch --repo chadwick-code/enki-private --workflow ci.yml --ref main \
+  --input pr_number=12 \
+  --input head_sha=0123456789abcdef0123456789abcdef01234567
+```
+
+The Slack relay sends the same dispatch. `workflow` is the file basename, `ci.yml`, not the `.depot/workflows/` path. `Authorization` is a Bearer token. Use a Depot organization API token, or a user API token. Project tokens and pull tokens cannot call Depot CI. Depot does not publish finer scopes for this method. `orgId` in the body and the `x-depot-org` header are the Depot organization id; the Depot CLI sets both. Send them when the token is not already bound to that one organization. The token is a relay credential. It is not a Depot CI secret and it is not committed here. The job's Depot secrets are unchanged: `ORIGIN_APP_PRIVATE_KEY`, `SLACK_BOT_TOKEN`, and the `ORIGIN_APP_ID` and `ORIGIN_INSTALLATION_ID` variables.
+
+```bash
+curl -sS -X POST https://api.depot.dev/depot.ci.v1.CIService/DispatchWorkflow \
+  -H "Authorization: Bearer ${DEPOT_TOKEN}" \
+  -H "Content-Type: application/json" \
+  -H "Connect-Protocol-Version: 1" \
+  -H "x-depot-org: ${DEPOT_ORG_ID}" \
+  --data "{\"orgId\":\"${DEPOT_ORG_ID}\",\"repo\":\"chadwick-code/enki-private\",\"workflow\":\"ci.yml\",\"ref\":\"main\",\"inputs\":{\"pr_number\":\"12\",\"head_sha\":\"0123456789abcdef0123456789abcdef01234567\"}}"
+```
 
 ## PR #10
 

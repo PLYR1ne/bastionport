@@ -287,7 +287,7 @@ fn check_ci(root: &Path, findings: &mut Vec<Finding>) -> Result<(), CheckError> 
         "\n  postgres-restart:\n",
         "\n  smoke-airgap:\n",
         "\n  provenance:\n",
-        "\n  automerge:\n",
+        "\n  automerge_for_pr:\n",
         "\n  revert-main:\n",
         "bash scripts/origin-automerge.sh",
         "bash scripts/origin-revert.sh",

@@ -10,6 +10,27 @@ cd "$root"
 # shellcheck disable=SC1091
 source "${root}/scripts/origin-lib.sh"
 
+# workflow_dispatch sets REQUIRE_OBSERVED_SHA. The pinned head is an input,
+# not a decision: a missing or short SHA waits, and the gates below still
+# require the pull request head, two non-author passes, and no open BLOCK.
+pr_number="${PR_NUMBER:-}"
+if [[ "${REQUIRE_OBSERVED_SHA:-}" == "true" && ! "$pr_number" =~ ^[0-9]+$ ]]; then
+  printf 'decision: wait\n'
+  printf 'reason: dispatch pr_number must be a pull request number\n'
+  exit 0
+fi
+if [[ "${REQUIRE_OBSERVED_SHA:-}" == "true" ]]; then
+  pinned=$(printf '%s' "${HEAD_SHA:-}" | tr '[:upper:]' '[:lower:]')
+  if [[ ! "$pinned" =~ ^[0-9a-f]{40}$ ]]; then
+    printf 'decision: wait\n'
+    printf 'reason: dispatch head must be a 40-character sha\n'
+    exit 0
+  fi
+  HEAD_SHA="$pinned"
+elif [[ -n "${HEAD_SHA:-}" ]]; then
+  HEAD_SHA=$(printf '%s' "$HEAD_SHA" | tr '[:upper:]' '[:lower:]')
+fi
+
 if ! origin_app_configured; then
   printf 'decision: wait\n'
   printf 'reason: ORIGIN_APP_PRIVATE_KEY, ORIGIN_APP_ID, or ORIGIN_INSTALLATION_ID is not configured\n'
@@ -20,7 +41,6 @@ command -v jq >/dev/null
 command -v openssl >/dev/null
 command -v curl >/dev/null
 
-pr_number="${PR_NUMBER:-}"
 if [[ ! "$pr_number" =~ ^[0-9]+$ ]]; then
   printf 'PR_NUMBER must be the pull request number\n' >&2
   exit 1
@@ -37,10 +57,12 @@ if [[ -z "$author" ]]; then
   exit 1
 fi
 head_sha=$(jq -r '.version.headSha // .head.sha // empty' <<<"$pr_json")
-if [[ -z "$head_sha" ]]; then
+head_sha=$(printf '%s' "$head_sha" | tr '[:upper:]' '[:lower:]')
+if [[ ! "$head_sha" =~ ^[0-9a-f]{40}$ ]]; then
   printf 'pull request %s has no head sha\n' "$pr_number" >&2
   exit 1
 fi
+printf 'pull request %s current head %s pinned head %s\n' "$pr_number" "$head_sha" "${HEAD_SHA:-unset}"
 draft=$(jq -r 'if .draft then "true" else "false" end' <<<"$pr_json")
 base_ref=$(jq -r '.base.ref // "main"' <<<"$pr_json")
 

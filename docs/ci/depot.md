@@ -17,13 +17,13 @@ These six jobs are required before automerge, and they stay SHA-pinned:
 | `smoke-airgap` | `bash deploy/smoke-airgap.sh` |
 | `provenance` | Locked double release build, SHA-256, in-toto SLSA v1 statement, SPDX SBOM, and cosign signatures when the Depot cosign secrets are set. |
 
-`automerge` and `revert-main` run after those six. They are not themselves required gates.
+`automerge_for_pr` and `revert-main` run after those six. They are not themselves required gates. A `pull_request` run starts `automerge_for_pr` only when the six jobs succeeded. A `workflow_dispatch` run starts that same job without rebuilding them. The re-run contract is [the council verdict doc](../governance/council-verdicts.md).
 
 ## Connect Depot
 
 1. In Origin, install the Depot app on `chadwick-code/enki-private`.
 2. In Depot, confirm the organization is connected to that Origin repository.
-3. Merge `.depot/workflows/ci.yml` to `main`. Depot registers the `push` and `pull_request` triggers from that file. No webhook is configured by hand.
+3. Merge `.depot/workflows/ci.yml` to `main`. Depot registers the `push`, `pull_request`, and `workflow_dispatch` triggers from that file. No webhook is configured by hand. `repository_dispatch` is not registered: Depot delivers that event through the GitHub API, and this repository has no GitHub mirror.
 
 ## Secrets and variables
 
@@ -36,7 +36,7 @@ Set these in Depot, not in git. `depot ci secrets` and `depot ci vars` accept `-
 | `ORIGIN_INSTALLATION_ID` | Depot variable | `i_01m8njp8tne9wrsx39vbeq7zh6` |
 | `COSIGN_PRIVATE_KEY` | Depot secret | Encrypted cosign private key PEM from `cosign generate-key-pair`. Never commit it. |
 | `COSIGN_PASSWORD` | Depot secret | Password for that PEM. Never commit it. |
-| `SLACK_BOT_TOKEN` | Depot secret | Bot token that can read `#enki-build`. Never commit it. Optional until Slack verdicts should count. |
+| `SLACK_BOT_TOKEN` | Depot secret | Bot token that can read `#enki-build` (`conversations.history` on channel `C0CNLR02Q0Y`). Never commit it. Without it, Slack verdicts are ignored and the job still reads Origin comments. |
 
 The automerge script checks that the PEM is Ed25519. It signs an app JWT with `alg` `EdDSA`, `kid` and `iss` set to the app id, and `aud` `origin-apps`. `exp` is about five minutes after `iat`. It then calls `POST /v1/origin/app/installations/{installationId}/access_tokens`. The installation token never outlives that JWT.
 
@@ -67,7 +67,7 @@ Create the profile under Settings > Network policies:
 1. Name it `enki-ci`.
 2. Set When no rule matches to Deny.
 3. Add Allow rules for the destinations below. Enter hostnames with no scheme, port, or path.
-4. Under Assignments > CI workflows, add a workflow override for repository `chadwick-code/enki-private` and workflow `ci.yml`.
+4. Under Assignments > CI workflows, add a workflow override for repository `chadwick-code/enki-private` and workflow `ci.yml`. `automerge_for_pr` stays in that file, including the `workflow_dispatch` re-run, so the override does not need a second workflow.
 
 Depot always allows its own managed hosts. Loopback is not an egress destination. Do not allow a default route.
 
