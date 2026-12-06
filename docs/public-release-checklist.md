@@ -2,6 +2,8 @@
 
 ENKI is the internal codename. The public name, domain, and homepage are not chosen. Do this list before any public repository, crates.io publish, or container push. The shortlist in [ADR-001](adr/0001-architecture.md) (Orcavane, Shoalward, Orcatide) is a set of names to clear, not a winner.
 
+v0.1 is the loopback and air-gap demo only. The scope is [docs/launch/v0.1-scope.md](launch/v0.1-scope.md). The public mirror flip gate is [docs/launch/public-mirror.md](launch/public-mirror.md).
+
 ## 1. Clear the name
 
 - [ ] Trademark search for every candidate, in the classes that cover remote-access software.

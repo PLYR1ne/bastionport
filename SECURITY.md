@@ -2,15 +2,17 @@
 
 ## Reporting a vulnerability
 
-Report a suspected vulnerability privately to the repository maintainers. Do not open a public issue, pull request, or commit for an unfixed vulnerability.
+Report a suspected vulnerability privately to [dp@darkport.one](mailto:dp@darkport.one). Do not open a public issue, pull request, or commit for an unfixed vulnerability.
 
-This repository is still private and the public brand is not launched, so there is no public security mailbox yet. Use the private channel the maintainers already operate. After the public repository exists, use its private security-advisory flow. The homepage in [`proto/src/brand.rs`](proto/src/brand.rs) stays `TBD` until that launch, and it is not a place to send reports.
+The homepage in [`proto/src/brand.rs`](proto/src/brand.rs) stays `TBD` until launch, and it is not a place to send reports.
 
 Give the affected component, the version or commit, and enough detail to reproduce the issue on loopback. Do not include live customer data, private keys, or session recordings.
 
 ## Coordinated disclosure
 
-The coordinated disclosure window is **TBD** (ADR-001 open stub G3). Maintainers will name the number of days between a fix and any public discussion when the public security contact exists. Until that number is set, reporters wait for the maintainers' private reply before discussing the issue anywhere else.
+Coordinated disclosure is 90 days from maintainer acknowledgment. The contact is [dp@darkport.one](mailto:dp@darkport.one). Do not discuss the report in public before that window ends.
+
+Maintainers may shorten the window for active exploitation. A reporter may request one 14-day extension.
 
 ## Threat model
 
