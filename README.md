@@ -6,6 +6,8 @@ An organization runs its own control plane, holds its own keys, and can boot wit
 
 The license is [Apache-2.0](LICENSE). Design prior art is credited in [CREDITS.md](CREDITS.md). No RustDesk or MeshCentral code is in this tree.
 
+**Mission and stewardship.** ENKI is stewarded by The Dark Port Stewardship, a 501(c)(4) social welfare organization, and built by PLYR1. See [docs/MISSION.md](docs/MISSION.md) for why it exists, how it is governed, and how it plans to sustain itself, or write to [dp@darkport.one](mailto:dp@darkport.one). Contributions to the steward are not tax-deductible as charitable donations.
+
 ## Why this shape
 
 - **Local-first.** The sovereign identity issuer is a single binary. Google, Microsoft Entra, and Keycloak are OIDC bridges in [`bridges.yaml`](bridges.yaml). They ship disabled (`file_enabled: false`) and they are never the system of record.
