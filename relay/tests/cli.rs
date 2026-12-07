@@ -18,7 +18,7 @@ fn help_version_and_check() {
     assert!(version.status.success());
     let stdout = String::from_utf8(version.stdout).unwrap();
     assert!(stdout.contains(env!("CARGO_PKG_VERSION")));
-    assert!(stdout.contains("homepage: TBD"));
+    assert!(stdout.contains(enki_proto::HOMEPAGE_URL));
 
     let check = Command::new(bin()).arg("check").output().unwrap();
     assert!(

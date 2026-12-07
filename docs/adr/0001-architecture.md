@@ -102,3 +102,21 @@ These points were raised while the record was ratified. Each is `UNKNOWN`. None 
 - **QUIC.** v1 transport is outbound mTLS gRPC/WSS. A later ADR decides QUIC. This section is the dated record of the deferral.
 - **Public name.** The shortlist in section 6 is not a selection.
 - **Workspace crates.** The crate tree in section 1 lands in a later change, after this ADR is merged.
+
+## Addendum (2026-12-06): Public name
+
+- **Status:** Ratified
+- **Date:** 2026-12-06
+- **Decider:** Chadwick, repository owner
+- **Council consensus:** Build and Grok backed Bastionport. Bastionward was the runner-up.
+- **Amends:** Section 6 (Licensing and naming) and the public-name deferral under Explicit deferrals. The rest of this ADR is unchanged.
+
+The public product name is Bastionport. ENKI stays the internal codename. The shortlist in section 6 (Orcavane, Shoalward, Orcatide) was not selected. Chadwick made the final call on 2026-12-06, following the council's consensus.
+
+Preliminary search: Bastion collides with Azure Bastion. No blocking conflict was found for bastionport.
+
+[`proto/src/brand.rs`](../../proto/src/brand.rs) carries the public strings. The display name and the user-agent prefix are `Bastionport`. The CLI prefix and the config directory are `bastionport`. The homepage is `https://darkport.one/#bastionport`. The brand allowlist accepts that exact homepage and rejects every other URL.
+
+Crate names, installed binaries, `enki-*` package names, wire domains, frame magic `ENK1`, and the Unix service account stay as they are. `publish` stays false until a later release step.
+
+The public repository is https://github.com/PLYR1ne/bastionport. The contact remains [dp@darkport.one](mailto:dp@darkport.one).

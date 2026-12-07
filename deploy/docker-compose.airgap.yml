@@ -2,7 +2,8 @@
 # The network has no route to the public internet.
 # Postgres is published on host loopback only.
 # Set ENKI_POSTGRES_PASSWORD in the environment. Do not commit it.
-# Account and database names follow CLI_PREFIX in proto/src/brand.rs.
+# The Unix service account and the default Postgres role stay `enki`.
+# They do not follow CLI_PREFIX (`bastionport`) in proto/src/brand.rs.
 
 name: enki-airgap
 

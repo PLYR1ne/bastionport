@@ -4,7 +4,7 @@
 
 Report a suspected vulnerability privately to [dp@darkport.one](mailto:dp@darkport.one). Do not open a public issue, pull request, or commit for an unfixed vulnerability.
 
-The homepage in [`proto/src/brand.rs`](proto/src/brand.rs) stays `TBD` until launch, and it is not a place to send reports.
+Bastionport is the product name. ENKI is the internal codename. The homepage in [`proto/src/brand.rs`](proto/src/brand.rs) is `https://darkport.one/#bastionport`, and it is not a place to send reports. The public repository is https://github.com/PLYR1ne/bastionport.
 
 Give the affected component, the version or commit, and enough detail to reproduce the issue on loopback. Do not include live customer data, private keys, or session recordings.
 
@@ -48,4 +48,4 @@ Pull requests do not wait on a human merge click. The automerge job merges when 
 - Offline grace, auto-chaining, or an agent that mints a lease when the control plane is unreachable.
 - A relay that terminates session keys or inspects frames to enforce policy.
 - Shipping a trusted update channel before the key-hierarchy runbook and the offline verifier agree.
-- Publishing under the ENKI codename. The public name lands through [`proto/src/brand.rs`](proto/src/brand.rs) after trademark clearance.
+- Publishing under the ENKI codename. The public name is Bastionport, set in [`proto/src/brand.rs`](proto/src/brand.rs). ENKI stays the internal codename.

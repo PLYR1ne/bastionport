@@ -1,48 +1,51 @@
 # Public release checklist
 
-ENKI is the internal codename. The public name, domain, and homepage are not chosen. Do this list before any public repository, crates.io publish, or container push. The shortlist in [ADR-001](adr/0001-architecture.md) (Orcavane, Shoalward, Orcatide) is a set of names to clear, not a winner.
+Bastionport is the public product name. ENKI is the internal codename. The owner decided the name on 2026-12-06 on the council's consensus. The record is the addendum to [ADR-001](adr/0001-architecture.md). Do this list before any public repository, crates.io publish, or container push. The earlier shortlist (Orcavane, Shoalward, Orcatide) was not selected.
+
+The public repository is https://github.com/PLYR1ne/bastionport. The contact is [dp@darkport.one](mailto:dp@darkport.one).
 
 v0.1 is the loopback and air-gap demo only. The scope is [docs/launch/v0.1-scope.md](launch/v0.1-scope.md). The public mirror flip gate is [docs/launch/public-mirror.md](launch/public-mirror.md).
 
 ## 1. Clear the name
 
-- [ ] Trademark search for every candidate, in the classes that cover remote-access software.
-- [ ] Domain availability for the chosen name, including the hostname that will replace `HOMEPAGE_URL`.
+- [ ] Trademark search for every candidate, in the classes that cover remote-access software. A full class search is still open. The preliminary finding is recorded on the clearance item below.
+- [ ] Domain availability for the chosen name, including the hostname that serves `HOMEPAGE_URL`.
 - [ ] Handle availability for the source host, the container registry, and the social accounts that will speak for the product.
-- [ ] Written clearance recorded by the maintainer. Until that record exists, leave [`proto/src/brand.rs`](../proto/src/brand.rs) on the codename and keep `HOMEPAGE_URL` as `TBD`.
+- [x] Written clearance recorded by the maintainer. Decided 2026-12-06 by the owner on the council's consensus (Build and Grok backed Bastionport; Bastionward was the runner-up). Preliminary search: Bastion collides with Azure Bastion, while bastionport had no blocking conflict found. The record is the 2026-12-06 addendum to [ADR-001](adr/0001-architecture.md). [`proto/src/brand.rs`](../proto/src/brand.rs) now uses the public name. `HOMEPAGE_URL` is `https://darkport.one/#bastionport`.
 
 ## 2. Swap the brand in one file
 
-Edit only [`proto/src/brand.rs`](../proto/src/brand.rs):
+The swap has landed in [`proto/src/brand.rs`](../proto/src/brand.rs):
 
-| Constant | Pre-release value | At launch |
+| Constant | Pre-release value | Cleared value |
 | --- | --- | --- |
-| `CODENAME` | `ENKI` | Stays the internal codename |
-| `DISPLAY_NAME` | `ENKI` | Cleared public name |
-| `CLI_PREFIX` | `enki` | Lowercase public token |
-| `CONFIG_DIR_NAME` | `enki` | Same token as `CLI_PREFIX` |
-| `USER_AGENT_PREFIX` | `ENKI` | Public token used in the user-agent |
-| `HOMEPAGE_URL` | `TBD` | The cleared HTTPS homepage |
+| `CODENAME` | `ENKI` | `ENKI` (internal codename) |
+| `DISPLAY_NAME` | `ENKI` | `Bastionport` |
+| `CLI_PREFIX` | `enki` | `bastionport` |
+| `CONFIG_DIR_NAME` | `enki` | `bastionport` |
+| `USER_AGENT_PREFIX` | `ENKI` | `Bastionport` |
+| `HOMEPAGE_URL` | `TBD` | `https://darkport.one/#bastionport` |
 
-`cargo test -p enki-proto --lib brand` must pass. The unit test rejects secrets and production URLs while the homepage is still the placeholder. Update that test in the same file when `HOMEPAGE_URL` becomes the real homepage, so the allowlist for the URL lives next to the constant.
+`cargo test -p enki-proto --lib brand` must pass. The unit test allowlist accepts that exact homepage URL and rejects every other URL, plus the same secret markers as before.
 
 Crates, tray labels, and CLI banners read these constants. A rename does not require an edit under `agent/src`, `relay/src`, `server/src`, or `guardian/src`.
 
 These identifiers are not the brand. Leave them unless a separate schema decision says otherwise:
 
-- Crate names (`enki-proto`, `enki-agent`, `enki-relay`, `enki-server`). ADR-001 keeps the workspace together until a real publish boundary.
+- Crate names (`enki-proto`, `enki-agent`, `enki-relay`, `enki-server`). ADR-001 keeps the workspace together until a real publish boundary. `publish` stays false.
+- Installed binaries (`enki-agent`, `enki-relay`, `enki-server`). Banners print the `bastionport-` label from `CLI_PREFIX`. The binary names do not change.
 - Wire domains (`enki-lease-v1`, `enki-enrollment-v1`, `enki-tuf-root-v1`) and frame magic `ENK1`. Changing them updates `proto/schema.snapshot` and is a compatibility break.
-- The Unix account in the Dockerfiles and the OCI titles. Those packaging strings are listed in the next section so they are updated deliberately, not discovered later.
+- The Unix service account in the Dockerfiles stays `enki`. The default Postgres user and database stay `enki`. They do not follow `CLI_PREFIX`.
 
 ## 3. Discovery metadata
 
-Today `publish = false` on the workspace. Flip it only after the brand swap.
+Today `publish = false` on the workspace. Flip it only after the remaining items in this list are done. Do not flip it in the name-clearance change.
 
-- [ ] GitHub (or the public forge) description matches the README lead, and topics include the product area: remote desktop, mutual TLS, air-gap, local-first. Do not tag the uncleared shortlist names.
-- [ ] crates.io package descriptions, `repository`, `homepage`, and `license = "Apache-2.0"` match `proto/src/brand.rs` and [LICENSE](../LICENSE).
-- [ ] Container labels in [`deploy/Dockerfile.server`](../deploy/Dockerfile.server) and [`deploy/Dockerfile.relay`](../deploy/Dockerfile.relay): `org.opencontainers.image.title`, `description`, `licenses=Apache-2.0`, `source`, and `vendor`. `source` is `TBD` until the public repository URL exists.
-- [ ] `deploy/docker-compose.airgap.yml` default Postgres user and database names, if they should follow `CLI_PREFIX`.
-- [ ] README, SECURITY.md, and this checklist use the public name where a reader sees a product name, and they keep one sentence that ENKI was the pre-release codename.
+- [ ] GitHub (or the public forge) description matches the README lead, and topics include the product area: remote desktop, mutual TLS, air-gap, local-first. The public repository URL is https://github.com/PLYR1ne/bastionport. Do not tag the uncleared shortlist names.
+- [ ] crates.io package descriptions, `repository`, `homepage`, and `license = "Apache-2.0"` match `proto/src/brand.rs` and [LICENSE](../LICENSE). Leave `publish = false` until that metadata is ready.
+- [x] Container labels in [`deploy/Dockerfile.server`](../deploy/Dockerfile.server) and [`deploy/Dockerfile.relay`](../deploy/Dockerfile.relay): `org.opencontainers.image.title=Bastionport`, `licenses=Apache-2.0`, `source=https://github.com/PLYR1ne/bastionport`, and `vendor=The Dark Port Stewardship`.
+- [x] `deploy/docker-compose.airgap.yml` default Postgres user and database stay `enki`. They do not follow `CLI_PREFIX`. The Unix service account stays `enki`.
+- [x] README, SECURITY.md, and this checklist use Bastionport where a reader sees a product name, and they keep a sentence that ENKI is the internal codename. The contact stays [dp@darkport.one](mailto:dp@darkport.one).
 
 ## 4. ADR-001 pre-MVP launch gates
 
@@ -67,4 +70,4 @@ Confirm in the same run:
 - [ ] `bridges.yaml` has `file_enabled: false`.
 - [ ] `guardian audit` exits 0.
 - [ ] A tagged release verifies with [docs/deploy/verify-release.md](deploy/verify-release.md): SHA-256, SBOM attestation, and SLSA provenance. The Depot cosign key is not an agent trust root and is not in git.
-- [ ] Help and version banners show the new `DISPLAY_NAME` and do not contain a leftover production URL.
+- [ ] Help and version banners show `Bastionport` and the cleared homepage `https://darkport.one/#bastionport`, and no other production URL.

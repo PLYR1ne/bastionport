@@ -8,7 +8,7 @@ Origin stays the private write repository. The public mirror is a one-way GitHub
 
 Flip the mirror only when every item below is true.
 
-- [ ] Chadwick has recorded name clearance.
+- [x] Chadwick has recorded name clearance (2026-12-06, [ADR-001 addendum](../adr/0001-architecture.md)).
 - [ ] A full-history secret scan with trufflehog or gitleaks is clean. If the scan finds a secret, stop for Chadwick. Do not publish the mirror, and do not rewrite history in this step.
 - [ ] `LICENSE` is Apache-2.0 and `CREDITS.md` is present.
 - [ ] `SECURITY.md` states the coordinated disclosure window: 90 days from maintainer acknowledgment, contact `dp@darkport.one`, maintainers may shorten the window for active exploitation, and a reporter may request one 14-day extension.
