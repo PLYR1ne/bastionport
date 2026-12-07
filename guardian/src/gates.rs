@@ -45,6 +45,9 @@ impl MergeMethod {
 pub struct GateDecision {
     pub action: GateAction,
     pub reasons: Vec<String>,
+    /// Two non-author `PASS` or `PASS WITH NOTES` verdicts for this head, and
+    /// no unresolved `BLOCK`. Other gates can still wait while this is true.
+    pub quorum_met: bool,
 }
 
 impl GateDecision {
@@ -154,7 +157,7 @@ fn evaluate_snapshot(snapshot: &Snapshot) -> GateDecision {
     }
     if let Some(observed) = &snapshot.observed_sha {
         if observed != &snapshot.head_sha {
-            reasons.insert("head sha moved after the gates were read".to_string());
+            reasons.insert("pinned head sha does not equal the pull request head".to_string());
         }
     }
     for name in REQUIRED_CHECKS {
@@ -176,7 +179,7 @@ fn evaluate_snapshot(snapshot: &Snapshot) -> GateDecision {
             reasons.insert(format!("required check {name} is not green"));
         }
     }
-    council_reasons(snapshot, &mut reasons);
+    let quorum_met = council_reasons(snapshot, &mut reasons);
     let method = match select_method(snapshot) {
         Ok(method) => Some(method),
         Err(reason) => {
@@ -187,25 +190,32 @@ fn evaluate_snapshot(snapshot: &Snapshot) -> GateDecision {
     if method.is_none() {
         reasons.insert("merge method could not be selected".to_string());
     }
-    if reasons.is_empty() {
+    if reasons.is_empty() && quorum_met {
         GateDecision {
             action: GateAction::Merge {
                 method: method.expect("method is set when selection succeeded"),
             },
             reasons: vec!["gates passed".to_string()],
+            quorum_met: true,
         }
     } else {
+        if reasons.is_empty() {
+            reasons.insert("council quorum is not met".to_string());
+        }
         GateDecision {
             action: GateAction::Wait,
             reasons: reasons.into_iter().collect(),
+            quorum_met,
         }
     }
 }
 
-fn council_reasons(snapshot: &Snapshot, reasons: &mut BTreeSet<String>) {
+/// Records council reasons and reports whether quorum holds.
+/// Quorum is two non-author passes for this head and no unresolved BLOCK.
+fn council_reasons(snapshot: &Snapshot, reasons: &mut BTreeSet<String>) -> bool {
     if snapshot.documents.is_empty() {
         reasons.insert("no council verdict is recorded".to_string());
-        return;
+        return false;
     }
     let mut applicable = false;
     let mut unresolved = false;
@@ -257,6 +267,7 @@ fn council_reasons(snapshot: &Snapshot, reasons: &mut BTreeSet<String>) {
             passes.len()
         ));
     }
+    applicable && !unresolved && passes.len() >= 2
 }
 
 fn select_method(snapshot: &Snapshot) -> Result<MergeMethod, String> {
@@ -729,6 +740,111 @@ mod tests {
             verdict("user_a", "PASS", false),
             verdict("user_b", "PASS WITH NOTES", false)
         ))
+    }
+
+    #[test]
+    fn dispatch_pin_waits_unless_head_matches_and_quorum_holds() {
+        let matched =
+            evaluate_snapshot_str(&snapshot("none", &passing_documents(), "", false, false))
+                .unwrap();
+        assert!(matched.is_merge());
+
+        let moved = snapshot("none", &passing_documents(), "", false, false).replace(
+            "\"observed_sha\":\"abc\"",
+            "\"observed_sha\":\"defdefdefdefdefdefdefdefdefdefdefdefde\"",
+        );
+        let decision = evaluate_snapshot_str(&moved).unwrap();
+        assert!(!decision.is_merge());
+        assert!(decision
+            .reasons
+            .iter()
+            .any(|reason| reason == "pinned head sha does not equal the pull request head"));
+
+        let other_head = document(&format!(
+            "{},{}",
+            verdict("user_a", "PASS", false),
+            verdict("user_b", "PASS WITH NOTES", false)
+        ))
+        .replace("\"head_sha\":\"abc\"", "\"head_sha\":\"def\"");
+        let decision =
+            evaluate_snapshot_str(&snapshot("none", &other_head, "", false, false)).unwrap();
+        assert!(!decision.is_merge());
+        assert!(decision
+            .reasons
+            .iter()
+            .any(|reason| reason.contains("no council verdict matches")));
+
+        let one_pass = document(&verdict("user_a", "PASS", false));
+        let decision =
+            evaluate_snapshot_str(&snapshot("none", &one_pass, "", false, false)).unwrap();
+        assert!(!decision.is_merge());
+        assert!(decision
+            .reasons
+            .iter()
+            .any(|reason| reason.contains("1 non-author")));
+
+        let blocked = document(&format!(
+            "{},{},{}",
+            verdict("user_a", "PASS", false),
+            verdict("user_b", "PASS WITH NOTES", false),
+            verdict("user_c", "BLOCK", false)
+        ));
+        let decision =
+            evaluate_snapshot_str(&snapshot("none", &blocked, "", false, false)).unwrap();
+        assert!(!decision.is_merge());
+        assert!(decision
+            .reasons
+            .iter()
+            .any(|reason| reason.contains("unresolved BLOCK")));
+
+        let author_pass = document(&format!(
+            "{},{}",
+            verdict("user_author", "PASS", false),
+            verdict("user_a", "PASS WITH NOTES", false)
+        ));
+        let decision =
+            evaluate_snapshot_str(&snapshot("none", &author_pass, "", false, false)).unwrap();
+        assert!(!decision.is_merge());
+        assert!(decision
+            .reasons
+            .iter()
+            .any(|reason| reason.contains("1 non-author")));
+        assert!(!decision.quorum_met);
+    }
+
+    #[test]
+    fn quorum_met_is_independent_of_the_other_gates() {
+        let red = snapshot(
+            "none",
+            &passing_documents(),
+            r#",{"name":"test","conclusion":"failure"}"#,
+            false,
+            false,
+        );
+        let decision = evaluate_snapshot_str(&red).unwrap();
+        assert!(decision.quorum_met);
+        assert!(!decision.is_merge());
+        assert!(decision
+            .reasons
+            .iter()
+            .any(|reason| reason.contains("test")));
+
+        let blocked = document(&format!(
+            "{},{},{}",
+            verdict("user_a", "PASS", false),
+            verdict("user_b", "PASS WITH NOTES", false),
+            verdict("user_c", "BLOCK", false)
+        ));
+        let decision =
+            evaluate_snapshot_str(&snapshot("none", &blocked, "", false, false)).unwrap();
+        assert!(!decision.quorum_met);
+        assert!(!decision.is_merge());
+
+        let decision =
+            evaluate_snapshot_str(&snapshot("none", &passing_documents(), "", false, false))
+                .unwrap();
+        assert!(decision.quorum_met);
+        assert!(decision.is_merge());
     }
 
     #[test]

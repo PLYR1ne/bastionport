@@ -1,0 +1,33 @@
+# Scheduled council automerge. This file does not run the six required CI jobs.
+# Those stay on ci.yml. A verdict nudge still uses workflow_dispatch there.
+# This schedule only re-evaluates open, non-draft pull requests.
+
+name: automerge
+
+on:
+  schedule:
+    # UTC. Depot ignores a per-entry timezone. The workflow on main is the one that runs.
+    - cron: "*/30 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  sweep:
+    runs-on: depot-ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Rust toolchain
+        uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc
+        with:
+          toolchain: 1.83.0
+      - name: Merge open pull requests that meet the council gates
+        env:
+          ORIGIN_APP_ID: ${{ vars.ORIGIN_APP_ID }}
+          ORIGIN_INSTALLATION_ID: ${{ vars.ORIGIN_INSTALLATION_ID }}
+          ORIGIN_APP_PRIVATE_KEY: ${{ secrets.ORIGIN_APP_PRIVATE_KEY }}
+          SLACK_BOT_TOKEN: ${{ secrets.SLACK_BOT_TOKEN }}
+        run: bash scripts/origin-automerge-sweep.sh

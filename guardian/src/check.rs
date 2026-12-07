@@ -287,9 +287,11 @@ fn check_ci(root: &Path, findings: &mut Vec<Finding>) -> Result<(), CheckError> 
         "\n  postgres-restart:\n",
         "\n  smoke-airgap:\n",
         "\n  provenance:\n",
-        "\n  automerge:\n",
+        "\n  automerge_for_pr:\n",
         "\n  revert-main:\n",
         "bash scripts/origin-automerge.sh",
+        "bash scripts/origin-automerge-sweep.sh",
+        "*/30 * * * *",
         "bash scripts/origin-revert.sh",
         "runs-on: depot-ubuntu-latest",
         "image: postgres:16.6-bookworm",
@@ -365,6 +367,7 @@ fn check_ci(root: &Path, findings: &mut Vec<Finding>) -> Result<(), CheckError> 
         "\"alg\":\"EdDSA\"",
         "ED25519",
         "aud\":\"origin-apps\"",
+        "unmerged-with-quorum:",
     ] {
         if !script_text.contains(needle) {
             findings.push(Finding::error(

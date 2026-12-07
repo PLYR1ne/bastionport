@@ -9,6 +9,20 @@ name: ci
 on:
   push:
   pull_request:
+  # Manual re-run, and the nudge a Slack relay sends after a formal verdict.
+  # repository_dispatch is not used: Depot delivers that event through the
+  # GitHub API, and this Origin repository has no GitHub mirror.
+  # docs/governance/council-verdicts.md is the re-run contract.
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: Pull request number to re-evaluate
+        required: true
+        type: string
+      head_sha:
+        description: Full 40-character head SHA the council verdicts name
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -16,6 +30,8 @@ permissions:
 jobs:
   test:
     # depot ci migrate: ubuntu-latest -> depot-ubuntu-latest
+    # A verdict nudge must not rebuild the six required jobs.
+    if: github.event_name != 'workflow_dispatch'
     runs-on: depot-ubuntu-latest
     steps:
       - name: Checkout
@@ -29,6 +45,7 @@ jobs:
 
   clippy:
     # depot ci migrate: ubuntu-latest -> depot-ubuntu-latest
+    if: github.event_name != 'workflow_dispatch'
     runs-on: depot-ubuntu-latest
     steps:
       - name: Checkout
@@ -43,6 +60,7 @@ jobs:
 
   guardian:
     # depot ci migrate: ubuntu-latest -> depot-ubuntu-latest
+    if: github.event_name != 'workflow_dispatch'
     runs-on: depot-ubuntu-latest
     steps:
       - name: Checkout
@@ -56,6 +74,7 @@ jobs:
 
   smoke-airgap:
     # depot ci migrate: ubuntu-latest -> depot-ubuntu-latest
+    if: github.event_name != 'workflow_dispatch'
     runs-on: depot-ubuntu-latest
     steps:
       - name: Checkout
@@ -65,6 +84,7 @@ jobs:
 
   postgres-restart:
     # depot ci migrate: ubuntu-latest -> depot-ubuntu-latest
+    if: github.event_name != 'workflow_dispatch'
     runs-on: depot-ubuntu-latest
     # The service health retries stop after 60s. This bound covers a runner
     # that waits on the container before any step starts.
@@ -125,6 +145,7 @@ jobs:
     # id-token stays so Depot can mint its OIDC token. That issuer is not a
     # Fulcio issuer, so this job does not send the token to Sigstore.
     # attestations is a GitHub permission Depot does not grant.
+    if: github.event_name != 'workflow_dispatch'
     runs-on: depot-ubuntu-latest
     permissions:
       id-token: write
@@ -228,9 +249,15 @@ jobs:
             enki-server.provenance.bundle
             enki-server.sbom.bundle
 
-  automerge:
+  # Inputs are pr_number and head_sha. pull_request fills them from the
+  # event. workflow_dispatch fills them from the nudge. The six required
+  # jobs are skipped on a nudge; a true if still runs this job. Skipped
+  # results are not forwarded as checks. The script reads the check runs
+  # already recorded on the pinned head, then re-checks that head, the
+  # two non-author passes, and any open BLOCK.
+  automerge_for_pr:
     needs: [test, clippy, guardian, postgres-restart, smoke-airgap, provenance]
-    if: github.event_name == 'pull_request' && github.event.pull_request.draft == false
+    if: "(github.event_name == 'workflow_dispatch') || (github.event_name == 'pull_request' && github.event.pull_request.draft == false && needs.test.result == 'success' && needs.clippy.result == 'success' && needs.guardian.result == 'success' && needs['postgres-restart'].result == 'success' && needs['smoke-airgap'].result == 'success' && needs.provenance.result == 'success')"
     # depot ci migrate: ubuntu-latest -> depot-ubuntu-latest
     runs-on: depot-ubuntu-latest
     steps:
@@ -246,14 +273,15 @@ jobs:
           ORIGIN_INSTALLATION_ID: ${{ vars.ORIGIN_INSTALLATION_ID }}
           ORIGIN_APP_PRIVATE_KEY: ${{ secrets.ORIGIN_APP_PRIVATE_KEY }}
           SLACK_BOT_TOKEN: ${{ secrets.SLACK_BOT_TOKEN }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          CHECK_TEST: ${{ needs.test.result }}
-          CHECK_CLIPPY: ${{ needs.clippy.result }}
-          CHECK_GUARDIAN: ${{ needs.guardian.result }}
-          CHECK_POSTGRES_RESTART: ${{ needs['postgres-restart'].result }}
-          CHECK_SMOKE_AIRGAP: ${{ needs['smoke-airgap'].result }}
-          CHECK_PROVENANCE: ${{ needs.provenance.result }}
+          PR_NUMBER: "${{ github.event_name == 'workflow_dispatch' && inputs.pr_number || github.event.pull_request.number }}"
+          HEAD_SHA: "${{ github.event_name == 'workflow_dispatch' && inputs.head_sha || github.event.pull_request.head.sha }}"
+          REQUIRE_OBSERVED_SHA: "${{ github.event_name == 'workflow_dispatch' && 'true' || 'false' }}"
+          CHECK_TEST: "${{ github.event_name == 'pull_request' && needs.test.result || '' }}"
+          CHECK_CLIPPY: "${{ github.event_name == 'pull_request' && needs.clippy.result || '' }}"
+          CHECK_GUARDIAN: "${{ github.event_name == 'pull_request' && needs.guardian.result || '' }}"
+          CHECK_POSTGRES_RESTART: "${{ github.event_name == 'pull_request' && needs['postgres-restart'].result || '' }}"
+          CHECK_SMOKE_AIRGAP: "${{ github.event_name == 'pull_request' && needs['smoke-airgap'].result || '' }}"
+          CHECK_PROVENANCE: "${{ github.event_name == 'pull_request' && needs.provenance.result || '' }}"
         run: bash scripts/origin-automerge.sh
 
   revert-main:
