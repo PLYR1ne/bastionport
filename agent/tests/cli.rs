@@ -9,12 +9,16 @@ fn help_and_version_use_brand_metadata() {
     let help = Command::new(bin()).arg("--help").output().unwrap();
     assert!(help.status.success());
     let stdout = String::from_utf8(help.stdout).unwrap();
-    assert!(stdout.contains("enki-agent"));
+    assert!(
+        bin().contains("enki-agent"),
+        "the installed binary stays enki-agent"
+    );
+    assert!(stdout.contains("bastionport-agent"));
     assert!(stdout.contains("status"));
     assert!(stdout.contains("verify-lease"));
     assert!(stdout.contains("verify-tuf"));
     assert!(stdout.contains(enki_proto::DISPLAY_NAME));
-    assert!(stdout.contains("homepage: TBD"));
+    assert!(stdout.contains(enki_proto::HOMEPAGE_URL));
 
     let version = Command::new(bin()).arg("--version").output().unwrap();
     assert!(version.status.success());

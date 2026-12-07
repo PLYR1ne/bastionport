@@ -1,5 +1,5 @@
-# Metadata-only rendezvous relay.
-# The runtime account name tracks CLI_PREFIX in proto/src/brand.rs.
+# Metadata-only rendezvous relay for Bastionport.
+# The Unix service account stays `enki` and does not follow CLI_PREFIX.
 # Build where the base images and crates.io are reachable, then docker save
 # the result for the air-gapped site. The runtime stage does not fetch packages.
 
@@ -18,10 +18,10 @@ RUN useradd --system --uid 10001 --user-group --create-home --home-dir /var/lib/
 WORKDIR /var/lib/enki
 COPY --from=build --chown=enki:enki /src/target/release/enki-relay /usr/local/bin/enki-relay
 USER enki
-LABEL org.opencontainers.image.title="enki-relay" \
-    org.opencontainers.image.description="Metadata-only rendezvous relay. Public brand is proto/src/brand.rs." \
+LABEL org.opencontainers.image.title="Bastionport" \
+    org.opencontainers.image.description="Bastionport metadata-only rendezvous relay. ENKI is the internal codename." \
     org.opencontainers.image.licenses="Apache-2.0" \
-    org.opencontainers.image.source="TBD" \
-    org.opencontainers.image.vendor="TBD"
+    org.opencontainers.image.source="https://github.com/PLYR1ne/bastionport" \
+    org.opencontainers.image.vendor="The Dark Port Stewardship"
 ENTRYPOINT ["enki-relay"]
 CMD ["check"]

@@ -30,6 +30,9 @@ prefix="$(sed -n 's/^pub const CLI_PREFIX: &str = "\([A-Za-z0-9-]*\)";$/\1/p' "$
 if [[ -z "$prefix" || "$prefix" == "root" ]]; then
   die "CLI_PREFIX in proto/src/brand.rs is missing or unusable"
 fi
+# Public CLI_PREFIX is the brand token. The Unix account and the database
+# role stay enki so an air-gap bundle does not rename its service account.
+service_account="enki"
 
 compose_text="$(<"$compose")"
 if [[ "$compose_text" != *"internal: true"* ]]; then
@@ -51,13 +54,13 @@ if ! grep -E -q '^[[:space:]]*postgres-data:[[:space:]]*$' "$compose"; then
   die "postgres-data volume must be declared"
 fi
 
-user_default="POSTGRES_USER: \${ENKI_POSTGRES_USER:-${prefix}}"
-db_default="POSTGRES_DB: \${ENKI_POSTGRES_DB:-${prefix}}"
+user_default="POSTGRES_USER: \${ENKI_POSTGRES_USER:-${service_account}}"
+db_default="POSTGRES_DB: \${ENKI_POSTGRES_DB:-${service_account}}"
 if [[ "$compose_text" != *"$user_default"* ]]; then
-  die "postgres user default must follow CLI_PREFIX from proto/src/brand.rs"
+  die "postgres user default must stay the ${service_account} service account"
 fi
 if [[ "$compose_text" != *"$db_default"* ]]; then
-  die "postgres database default must follow CLI_PREFIX from proto/src/brand.rs"
+  die "postgres database default must stay the ${service_account} service account"
 fi
 
 published="$(grep -E -n -- '- "[^"]*:[0-9]+:[0-9]+"' "$compose" || true)"
@@ -80,8 +83,8 @@ check_user() {
         ;;
     esac
   done <"$file"
-  if [[ "$last" != "USER ${prefix}" ]]; then
-    die "$file must set USER ${prefix} and must not run as root"
+  if [[ "$last" != "USER ${service_account}" ]]; then
+    die "$file must set USER ${service_account} and must not run as root"
   fi
 }
 
@@ -90,6 +93,7 @@ check_user "$relay_dockerfile"
 
 printf 'airgap smoke: ok\n'
 printf 'network: internal\n'
-printf 'user: %s\n' "$prefix"
+printf 'cli_prefix: %s\n' "$prefix"
+printf 'user: %s\n' "$service_account"
 printf 'bind: 127.0.0.1\n'
 printf 'postgres_volume: postgres-data\n'

@@ -1,13 +1,14 @@
 # PURPOSE
 
-ENKI is a clean-room, local-first remote desktop. An organization runs its own control plane, holds its own keys, and can boot with no SaaS identity provider. Device agents dial out over mutual TLS. A metadata-only relay forwards opaque frames. Session keys stay end to end. The device, not a tray or a console, enforces what an active lease allows.
+Bastionport is a clean-room, local-first remote desktop. ENKI is the internal codename. An organization runs its own control plane, holds its own keys, and can boot with no SaaS identity provider. Device agents dial out over mutual TLS. A metadata-only relay forwards opaque frames. Session keys stay end to end. The device, not a tray or a console, enforces what an active lease allows.
 
 ## Doctrine anchor
 
 - **Authority:** PLYR1 Build Doctrine v1.3.0
 - **Schema:** v0.4
 - **Origin:** Chadwick
-- **Repository:** `chadwick-code/enki-private` (private)
+- **Public repository:** https://github.com/PLYR1ne/bastionport
+- **Codename:** ENKI (internal)
 - **Foundational decision:** [ADR-001](docs/adr/0001-architecture.md), ratified 2026-11-29
 
 Chadwick owns the repository. E8's human merge click and E12's outright ban on production connectivity are superseded in part by [ADR-002](docs/adr/ADR-002-automated-governance.md). This file states the mission those decisions serve. The architecture lives in ADR-001, except those two items.
@@ -26,7 +27,7 @@ Give an organization a remote-desktop path it can run air-gapped, with owner-hel
 - Guardian merging, signing, holding secrets, or pushing a protected branch. A human click is not the merge path. The automerge workflow in ADR-002 merges a pull request after the gates pass, and that workflow is not Guardian.
 - CI minting a signature the agent trusts. Humans threshold-sign TUF root and targets offline.
 - Telemetry in the default build, an insecure-mode flag, installer-planted root certificates, or patented video codecs inside the Apache-2.0 core.
-- Choosing the public product name here. ENKI stays the internal codename until trademark clearance. The shortlist (Orcavane, Shoalward, Orcatide) is not a decision.
+- Treating ENKI as the public product name. Bastionport is the public name, decided 2026-12-06 by the owner on the council's consensus. ENKI stays the internal codename. Crate names, binaries, and the Unix service account stay `enki`.
 
 ## License
 

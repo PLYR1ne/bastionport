@@ -1,5 +1,5 @@
-# Local sovereign control plane.
-# The runtime account name tracks CLI_PREFIX in proto/src/brand.rs.
+# Local sovereign control plane for Bastionport.
+# The Unix service account stays `enki` and does not follow CLI_PREFIX.
 # Build where the base images and crates.io are reachable, then docker save
 # the result for the air-gapped site. The runtime stage does not fetch packages.
 
@@ -21,10 +21,10 @@ WORKDIR /var/lib/enki
 COPY --from=build --chown=enki:enki /src/target/release/enki-server /usr/local/bin/enki-server
 COPY --chown=enki:enki bridges.yaml /etc/enki/bridges.yaml
 USER enki
-LABEL org.opencontainers.image.title="enki-server" \
-    org.opencontainers.image.description="Local sovereign control plane. Public brand is proto/src/brand.rs." \
+LABEL org.opencontainers.image.title="Bastionport" \
+    org.opencontainers.image.description="Bastionport local sovereign control plane. ENKI is the internal codename." \
     org.opencontainers.image.licenses="Apache-2.0" \
-    org.opencontainers.image.source="TBD" \
-    org.opencontainers.image.vendor="TBD"
+    org.opencontainers.image.source="https://github.com/PLYR1ne/bastionport" \
+    org.opencontainers.image.vendor="The Dark Port Stewardship"
 ENTRYPOINT ["enki-server"]
 CMD ["check", "--bridges", "/etc/enki/bridges.yaml"]

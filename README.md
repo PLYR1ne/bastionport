@@ -2,11 +2,11 @@
 
 An organization runs its own control plane, holds its own keys, and can boot with no SaaS identity provider. Device agents dial out over mutual TLS. A metadata-only relay forwards opaque frames. Session keys stay end to end. The device, not a tray or a console, decides what an active lease allows.
 
-**ENKI is the pre-release codename.** The public product name is waiting on trademark clearance. Display strings, the CLI prefix, the config directory, and the user-agent token all come from [`proto/src/brand.rs`](proto/src/brand.rs). The shortlist (Orcavane, Shoalward, Orcatide) is not a selection. See [the public-release checklist](docs/public-release-checklist.md).
+**Bastionport** is the public product name. ENKI is the internal codename. The owner decided the name on 2026-12-06 on the council's consensus. Display strings, the CLI prefix, the config directory, the user-agent token, and the homepage all come from [`proto/src/brand.rs`](proto/src/brand.rs). The public repository is [github.com/PLYR1ne/bastionport](https://github.com/PLYR1ne/bastionport). Installed binaries and the Unix service account stay `enki`. See [the public-release checklist](docs/public-release-checklist.md).
 
 The license is [Apache-2.0](LICENSE). Design prior art is credited in [CREDITS.md](CREDITS.md). No RustDesk or MeshCentral code is in this tree.
 
-**Mission and stewardship.** ENKI is stewarded by The Dark Port Stewardship and built by PLYR1. The Dark Port Stewardship is a Wyoming unincorporated nonprofit association organized for social welfare and public benefit under section 501(c)(4) of the Internal Revenue Code. It has applied for federal tax-exempt recognition; that recognition has not yet been granted. Contributions to The Dark Port Stewardship are not tax-deductible as charitable donations. See [docs/MISSION.md](docs/MISSION.md) for why it exists, how it is governed, and how it plans to sustain itself, or write to [dp@darkport.one](mailto:dp@darkport.one).
+**Mission and stewardship.** Bastionport is stewarded by The Dark Port Stewardship and built by PLYR1. The Dark Port Stewardship is a Wyoming unincorporated nonprofit association organized for social welfare and public benefit under section 501(c)(4) of the Internal Revenue Code. It has applied for federal tax-exempt recognition; that recognition has not yet been granted. Contributions to The Dark Port Stewardship are not tax-deductible as charitable donations. See [docs/MISSION.md](docs/MISSION.md) for why it exists, how it is governed, and how it plans to sustain itself, or write to [dp@darkport.one](mailto:dp@darkport.one).
 
 ## Why this shape
 

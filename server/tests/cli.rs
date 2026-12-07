@@ -13,7 +13,7 @@ fn help_and_version_use_brand_metadata() {
     assert!(stdout.contains("serve"));
     assert!(stdout.contains(enki_proto::DISPLAY_NAME));
     assert!(stdout.contains("127.0.0.1"));
-    assert!(stdout.contains("homepage: TBD"));
+    assert!(stdout.contains(enki_proto::HOMEPAGE_URL));
 
     let version = Command::new(bin()).arg("--version").output().unwrap();
     assert!(version.status.success());

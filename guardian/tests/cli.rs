@@ -15,7 +15,7 @@ fn help_and_version_use_brand_metadata() {
     let stdout = String::from_utf8(help.stdout).unwrap();
     assert!(stdout.contains("audit"));
     assert!(stdout.contains(enki_proto::DISPLAY_NAME));
-    assert!(stdout.contains("homepage: TBD"));
+    assert!(stdout.contains(enki_proto::HOMEPAGE_URL));
     assert!(stdout.contains("does not merge"));
 
     let version = Command::new(bin()).arg("--version").output().unwrap();
